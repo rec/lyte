@@ -1,4 +1,4 @@
-# lyte
+# 🧚 `lyte`: Python lighting player for all lights 🧚
 
 lyte is a Python 3.13 lighting player for Twinkly and WLED pixel strings and
 DMX instruments over Art-Net. One installation can play uFor scores on multiple
