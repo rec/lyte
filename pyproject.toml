@@ -33,12 +33,12 @@ quote-style = "single"
 
 [dependency-groups]
 dev = [
-    "pytest",
+    "pytest>=9.2.0",
     "pytest-xdist",
     "pytest-regressions",
     "pyupgrade",
-    "ruff",
-    "ty",
+    "ruff>=0.17.6",
+    "ty>=1.0.0",
 ]
 
 [tool.pytest.ini_options]
