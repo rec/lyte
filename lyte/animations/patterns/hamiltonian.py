@@ -7,7 +7,7 @@ from typing import ClassVar
 
 import numpy as np
 from numpy.typing import NDArray
-from pydantic import BaseModel, PrivateAttr, model_validator
+from pydantic import BaseModel, Field, PrivateAttr, model_validator
 from ufor import effects
 
 from ...animation import Animation, Device, Family, State
@@ -81,14 +81,14 @@ class HamiltonianCounter(BaseModel):
 
 
 class HamiltonianState(State):
-    cache: list[FloatRGB] = []
+    cache: list[FloatRGB] = Field(default_factory=list)
     cache_offset: int = 0
     counter: HamiltonianCounter
     total_pixels: float = 0
 
 
 class Hamiltonian(effects.Hamiltonian, Animation[HamiltonianState]):
-    family: ClassVar[Family] = Family.PATTERNS
+    family: ClassVar[str] = Family.PATTERNS
 
     def initial_state(self, device: Device) -> HamiltonianState:
         counter = HamiltonianCounter(

@@ -18,7 +18,7 @@ class PixelPingPongState(animation.State):
 
 
 class PixelPingPong(effects.PixelPingPong, animation.Animation[PixelPingPongState]):
-    family: ClassVar[Family] = Family.EVENTS
+    family: ClassVar[str] = Family.EVENTS
 
     def initial_state(self, device: animation.Device) -> PixelPingPongState:
         return PixelPingPongState(

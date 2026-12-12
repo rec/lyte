@@ -1,5 +1,6 @@
 """Edit logical coordinates without changing light identity or wiring."""
 
+from collections.abc import Sequence
 from math import isfinite
 
 import tomlkit
@@ -7,7 +8,9 @@ from ufor.light_animation import AnimationScore
 from ufor.lights import Layout, LightType
 
 
-def layout_document(source: str, score: AnimationScore, positions: list[object]) -> str:
+def layout_document(
+    source: str, score: AnimationScore, positions: Sequence[object]
+) -> str:
     stream = score.outputs[0].stream
     assert isinstance(stream, LightType)
     if len(positions) != len(stream.layout.lights):

@@ -5,6 +5,7 @@ import tomllib
 from dataclasses import replace
 from hashlib import sha256
 from pathlib import Path
+from unittest.mock import Mock
 
 import numpy as np
 import pytest
@@ -147,7 +148,7 @@ def test_each_declared_wled_effect_has_an_explicit_translation(
 def test_ddp_output_scales_before_sending() -> None:
     socket = FakeSocket()
     output = wled_output.WledDdpOutput(
-        'wled.local', 3, socket_factory=lambda *_: socket
+        'wled.local', 3, socket_factory=Mock(return_value=socket)
     )
     frame = np.array([[0, 0, 0], [255, 0, 0]], dtype=np.uint8)
 

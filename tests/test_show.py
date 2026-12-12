@@ -36,7 +36,7 @@ def score(
                 binding=LightBinding(),
             )
         ],
-        body=light_animation.Animation(operation=operation),
+        body=light_animation.Animation.model_validate({'operation': operation}),
     )
 
 
@@ -104,8 +104,10 @@ def test_library_diagnostics_include_fields_and_cycles(
     show.log_diagnostics(library)
 
     assert messages == [
-        '[cycle] shows:/broken.toml: circular reference '
-        '(field=body.parts[0], cycle=shows:/a.toml -> shows:/b.toml)'
+        (
+            '[cycle] shows:/broken.toml: circular reference '
+            '(field=body.parts[0], cycle=shows:/a.toml -> shows:/b.toml)'
+        )
     ]
 
 
@@ -116,6 +118,8 @@ def test_every_ufor_effect_has_an_installed_renderer() -> None:
         renderer = build.build_effect(description)
         assert isinstance(renderer, animation.Animation)
         assert isinstance(renderer, type(description))
+        assert renderer.effect == tag
+        assert renderer.family == description.family
         assert (
             type(renderer).model_fields.keys() == type(description).model_fields.keys()
         )

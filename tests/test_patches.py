@@ -49,6 +49,7 @@ class PatchLibraryTests(unittest.TestCase):
         )
         self.assertEqual(config.initial_animation, 'prism_limbs')
         for definition in config.animations.values():
+            assert definition.selector is not None
             prepared = show.prepare_library_animation(
                 library,
                 show.LightProgramSpec(

@@ -25,7 +25,7 @@ class LightningStormState(State):
 
 
 class LightningStorm(effects.LightningStorm, Animation[LightningStormState]):
-    family: ClassVar[Family] = Family.EVENTS
+    family: ClassVar[str] = Family.EVENTS
 
     def initial_state(self, device: Device) -> LightningStormState:
         return LightningStormState(

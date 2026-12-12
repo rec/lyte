@@ -7,6 +7,7 @@ from unittest.mock import patch
 import numpy as np
 import pytest
 from numpy import testing
+from pydantic import Field
 from ufor import effects, envelope, light_animation, modulation, segments
 from ufor.control import Scope
 from ufor.interface import (
@@ -99,18 +100,22 @@ class CounterState(animation.State):
 class CounterScore(rendering.PythonAnimationScore):
     name: str = 'counter'
     title: str = 'Counter'
-    timebases: list[Timebase] = [Timebase(name='frames', rate=Rate(numerator=2))]
-    outputs: list[Output] = [
-        Output(
-            name='light',
-            stream=LightType(
-                timebase='frames',
-                components=['red', 'green', 'blue'],
-                layout=strip(1),
-            ),
-            binding=LightBinding(),
-        )
-    ]
+    timebases: list[Timebase] = Field(
+        default=[Timebase(name='frames', rate=Rate(numerator=2))]
+    )
+    outputs: list[Output] = Field(
+        default=[
+            Output(
+                name='light',
+                stream=LightType(
+                    timebase='frames',
+                    components=['red', 'green', 'blue'],
+                    layout=strip(1),
+                ),
+                binding=LightBinding(),
+            )
+        ]
+    )
     body: light_animation.Animation = light_animation.Animation(
         operation=light_animation.Fill(values=[0.0, 0.0, 0.0])
     )
@@ -478,5 +483,7 @@ def animation_score(
                 binding=LightBinding(),
             )
         ],
-        body=light_animation.Animation(operation=operation, parts=parts),
+        body=light_animation.Animation.model_validate(
+            {'operation': operation, 'parts': parts}
+        ),
     )

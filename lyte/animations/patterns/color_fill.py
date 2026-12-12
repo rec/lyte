@@ -10,7 +10,7 @@ from ...animation import Animation, Device, Family, State, float_color_from_rgb
 
 
 class ColorFill(effects.ColorFill, Animation[State]):
-    family: ClassVar[Family] = Family.PATTERNS
+    family: ClassVar[str] = Family.PATTERNS
 
     def render(self, device: Device, state: State) -> NDArray[np.float32]:
         frame = np.empty((device.led_count, 3), dtype=np.float32)

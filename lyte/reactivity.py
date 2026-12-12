@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from itertools import pairwise
 from typing import Literal
 
 import numpy as np
@@ -194,8 +195,8 @@ def _spectrum_bands(
     edges = np.geomspace(20, 20000, count + 1)
     return np.array(
         [
-            _band_level(magnitude, frequencies, low, high)
-            for low, high in zip(edges, edges[1:], strict=False)
+            _band_level(magnitude, frequencies, float(low), float(high))
+            for low, high in pairwise(edges)
         ],
         dtype=np.float32,
     )

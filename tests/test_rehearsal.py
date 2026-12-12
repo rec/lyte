@@ -42,12 +42,9 @@ def session(tmp_path: Path) -> rehearsal.RehearsalSession:
 def test_rehearsal_matches_score_clock_and_distribution(
     session: rehearsal.RehearsalSession,
 ) -> None:
-    assert all(
-        not any(b64decode(f))
-        for f in session.request(rehearsal.RehearsalRequest(command='step'))[
-            'frames'
-        ].values()
-    )
+    frames = session.request(rehearsal.RehearsalRequest(command='step'))['frames']
+    assert isinstance(frames, dict)
+    assert all(not any(b64decode(f)) for f in frames.values())
     session.request(
         rehearsal.RehearsalRequest(
             command='midi',
@@ -80,6 +77,7 @@ def test_rehearsal_matches_score_clock_and_distribution(
             params={'type': 'note_on', 'channel': 1, 'note': 62, 'velocity': 90},
         )
     )
+    assert isinstance(first['performance'], dict)
     assert first['performance']['note'] == 62
     assert (
         session.request(rehearsal.RehearsalRequest(command='step'))['frames']
@@ -97,6 +95,7 @@ def test_rehearsal_midi_filter_ownership_blackout_and_test(
         result = session.request(
             rehearsal.RehearsalRequest(command='midi', params=message.dict())
         )
+    assert isinstance(result['performance'], dict)
     assert result['performance']['breath'] is None
     result = session.request(
         rehearsal.RehearsalRequest(
@@ -104,6 +103,7 @@ def test_rehearsal_midi_filter_ownership_blackout_and_test(
             params=mido.Message('pitchwheel', channel=1, pitch=4096).dict(),
         )
     )
+    assert isinstance(result['performance'], dict)
     assert result['performance']['pitch'] == 4096
     session.request(
         rehearsal.RehearsalRequest(
@@ -112,12 +112,14 @@ def test_rehearsal_midi_filter_ownership_blackout_and_test(
     )
     result = session.request(rehearsal.RehearsalRequest(command='step'))
     assert result['active'] == 'mirror'
+    assert isinstance(result['frames'], dict)
     assert [len(b64decode(f)) for f in result['frames'].values()] == [6, 9]
     session.request(rehearsal.RehearsalRequest(command='test', params={'duration': 1}))
     assert session.request(rehearsal.RehearsalRequest(command='step'))['test']
     session.request(rehearsal.RehearsalRequest(command='blackout'))
     result = session.request(rehearsal.RehearsalRequest(command='step'))
     assert result['blackout'] and not result['test']
+    assert isinstance(result['frames'], dict)
     assert all(not any(b64decode(f)) for f in result['frames'].values())
     with pytest.raises(ValueError, match='blackout'):
         session.request(rehearsal.RehearsalRequest(command='test'))

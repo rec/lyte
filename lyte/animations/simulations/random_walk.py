@@ -8,6 +8,7 @@ from typing import ClassVar
 
 import numpy as np
 from numpy.typing import NDArray
+from pydantic import Field
 from ufor import effects
 
 from ...animation import Animation, Device, Family, State
@@ -15,7 +16,7 @@ from ..patterns.hamiltonian import FloatRGB, frame_array, interpolate
 
 
 class RandomWalkState(State):
-    cache: list[FloatRGB] = []
+    cache: list[FloatRGB] = Field(default_factory=list)
     cache_offset: int = 0
     next_color: FloatRGB
     period: float = 0
@@ -24,7 +25,7 @@ class RandomWalkState(State):
 
 
 class RandomWalk(effects.RandomWalk, Animation[RandomWalkState]):
-    family: ClassVar[Family] = Family.SIMULATIONS
+    family: ClassVar[str] = Family.SIMULATIONS
 
     def initial_state(self, device: Device) -> RandomWalkState:
         generator = random.Random(self.seed)

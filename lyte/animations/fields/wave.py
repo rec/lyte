@@ -18,7 +18,7 @@ class WaveState(State):
 
 
 class Wave(effects.Wave, Animation[WaveState]):
-    family: ClassVar[Family] = Family.FIELDS
+    family: ClassVar[str] = Family.FIELDS
 
     def initial_state(self, device: Device) -> WaveState:
         validators.validate_span(

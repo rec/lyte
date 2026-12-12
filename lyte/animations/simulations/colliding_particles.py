@@ -29,7 +29,7 @@ class CollidingParticlesState(State):
 class CollidingParticles(
     effects.CollidingParticles, Animation[CollidingParticlesState]
 ):
-    family: ClassVar[Family] = Family.SIMULATIONS
+    family: ClassVar[str] = Family.SIMULATIONS
 
     def initial_state(self, device: Device) -> CollidingParticlesState:
         generator = random.Random(self.seed)

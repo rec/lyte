@@ -7,8 +7,8 @@ Prepare a score once, then request one frame at a time.
 from pathlib import Path
 from lyte.show import LightProgramSpec, prepare_animation
 
-score = LightProgramSpec(selector="aurora")
-player = prepare_animation(score, Path("examples/library.toml"))
+score = LightProgramSpec(selector='aurora')
+player = prepare_animation(score, Path('examples/library.toml'))
 frame = player.byte_frame()
 print(frame.shape, player.fps)
 ```

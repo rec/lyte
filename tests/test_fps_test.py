@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import io
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 import numpy as np
 from numpy import testing as npt
@@ -441,8 +441,8 @@ class FpsTestTests(unittest.TestCase):
 
         log_info.assert_has_calls(
             [
-                unittest.mock.call('[verify] Worked: good'),
-                unittest.mock.call('[verify] Shown without pass/fail: shown'),
+                call('[verify] Worked: good'),
+                call('[verify] Shown without pass/fail: shown'),
             ]
         )
         log_error.assert_called_once_with('[verify] Did not work: bad')

@@ -18,7 +18,7 @@ class LarsonScannerState(State):
 
 
 class LarsonScanner(effects.LarsonScanner, Animation[LarsonScannerState]):
-    family: ClassVar[Family] = Family.EVENTS
+    family: ClassVar[str] = Family.EVENTS
 
     def initial_state(self, device: Device) -> LarsonScannerState:
         validators.validate_span(
@@ -44,9 +44,7 @@ class LarsonScanner(effects.LarsonScanner, Animation[LarsonScannerState]):
             for index in (center - i, center + i):
                 if self.start <= index <= end:
                     frame[index] = float_scaled
-        if self.start + state.position >= end:
-            state.direction = -state.direction
-        elif state.position <= 0:
+        if self.start + state.position >= end or state.position <= 0:
             state.direction = -state.direction
         state.position += state.direction * self.step
         state.frame += 1

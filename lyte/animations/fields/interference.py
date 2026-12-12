@@ -18,7 +18,7 @@ from .. import numerical
 
 
 class Interference(effects.Interference, Animation[State]):
-    family: ClassVar[Family] = Family.FIELDS
+    family: ClassVar[str] = Family.FIELDS
 
     def render(self, device: Device, state: State) -> NDArray[np.float32]:
         indexes = np.arange(device.led_count, dtype=np.float32)

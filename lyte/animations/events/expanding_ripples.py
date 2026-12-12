@@ -28,7 +28,7 @@ class ExpandingRipplesState(State):
 
 
 class ExpandingRipples(effects.ExpandingRipples, Animation[ExpandingRipplesState]):
-    family: ClassVar[Family] = Family.EVENTS
+    family: ClassVar[str] = Family.EVENTS
 
     def initial_state(self, device: Device) -> ExpandingRipplesState:
         generator = random.Random(self.seed)

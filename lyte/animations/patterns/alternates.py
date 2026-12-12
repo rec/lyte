@@ -15,7 +15,7 @@ class AlternatesState(State):
 
 
 class Alternates(effects.Alternates, Animation[AlternatesState]):
-    family: ClassVar[Family] = Family.PATTERNS
+    family: ClassVar[str] = Family.PATTERNS
 
     def initial_state(self, device: Device) -> AlternatesState:
         if resolve_end(device.led_count, self.max_led) < 0:

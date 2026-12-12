@@ -13,6 +13,7 @@ import tomlkit
 from numpy.typing import NDArray
 from ufor import codec, effects, library_files, light_animation
 from ufor.interface import OutputSelection
+from ufor.lights import LightType
 from ufor.preset import PresetScore
 
 from lyte import authoring, authoring_history
@@ -35,6 +36,7 @@ def test_authoring_session_lists_and_previews_animation_scores() -> None:
 
     assert 'examples:/aurora.toml' in selectors
     assert preview['fps'] == 20
+    assert isinstance(preview['frames'], list)
     assert len(preview['frames']) == 2
 
 
@@ -94,6 +96,7 @@ def test_authoring_session_previews_built_in_reactive_effects() -> None:
     preview = session.preview('builtin:audio-scan', {'speed': 1})
 
     assert preview['fps'] == 30
+    assert isinstance(preview['frames'], list)
     assert len(preview['frames']) == 3
 
 
@@ -134,6 +137,7 @@ def test_authoring_session_exposes_composition_operations_and_sources() -> None:
 
     assert selected.composition is not None
     assert selected.composition['effect'] == 'cues'
+    assert isinstance(selected.composition['children'], list)
     assert [child['source'] for child in selected.composition['children']] == [
         'limbs',
         'aurora',
@@ -291,6 +295,8 @@ def test_authoring_session_accumulates_edits_without_mutating_source_files(
     selected = next(
         a for a in session.animations if a.selector == 'example:/composition.toml'
     )
+    assert selected.composition is not None
+    assert isinstance(selected.composition['fields'], dict)
     assert selected.composition['fields']['easing'] == 'smooth'
 
 
@@ -548,7 +554,7 @@ def test_composition_draft_builds_sequences_and_mixes_without_writing_sources(
             {'source': {'part': 'b', 'output': 'light'}, 'start': '2', 'duration': '3'},
         ],
     }
-    structure = {'parts': parts, 'operation': cues}
+    structure: dict[str, object] = {'parts': parts, 'operation': cues}
     draft = session.structure_document(entry, 'light', structure, apply=False)
     assert not session.history_state()['can_undo']
     assert session.source_document(entry) == original
@@ -618,7 +624,7 @@ def test_invalid_composition_draft_leaves_history_and_working_copy_unchanged(
     session = editable_session
     entry = 'example:/composition.toml'
     before = session.source_document(entry)
-    structure = {
+    structure: dict[str, object] = {
         'parts': [
             {
                 'name': 'a',
@@ -706,7 +712,9 @@ def test_browser_distinguishes_duplicate_names_and_thumbnails_are_repeatable(
     thumbnail = session.thumbnail('first:/aurora.toml')
     assert thumbnail == session.thumbnail('first:/aurora.toml')
     assert len(rendered) == 2
-    assert thumbnail['frame'] == session.preview('first:/aurora.toml', {})['frames'][0]
+    frames = session.preview('first:/aurora.toml', {})['frames']
+    assert isinstance(frames, list)
+    assert thumbnail['frame'] == frames[0]
 
 
 def test_palette_edits_preserve_comments_and_can_be_undone(
@@ -751,6 +759,8 @@ def test_normalized_fill_values_keep_their_units_and_precision(
     assert isinstance(score.body.operation, light_animation.Fill)
     assert score.body.operation.values == values
     selected = next(a for a in session.animations if a.selector == key)
+    assert selected.composition is not None
+    assert isinstance(selected.composition['color_fields'], dict)
     assert selected.composition['color_fields']['values']['scale'] == 1
     with pytest.raises(ValueError, match='finite'):
         session.color_document(key, 'light', {'values': [float('nan'), 0, 0]})
@@ -791,12 +801,15 @@ def test_layout_edits_reload_three_dimensions_and_preserve_identity(
     )
     key = 'example:/grid.toml'
     before = session.preview(key, {})['coords']
+    assert isinstance(before, list)
     positions = [list(p) for p in before]
     positions[2][0] = 3.125
     edited = session.layout_document(key, 'light', positions)
     score = codec.parse_score(edited)
     assert isinstance(score, light_animation.AnimationScore)
-    assert score.outputs[0].stream.layout.lights[2].position == [3.125, 0, 2]
+    stream = score.outputs[0].stream
+    assert isinstance(stream, LightType)
+    assert stream.layout.lights[2].position == [3.125, 0, 2]
     assert session.preview(key, {})['coords'] == positions
     assert '# retained comment' in edited
     assert source.read_text() == original
@@ -805,9 +818,7 @@ def test_layout_edits_reload_three_dimensions_and_preserve_identity(
         library_files.read_library(config.library_config), config
     )
     assert reloaded.preview(key, {})['coords'] == positions
-    assert [p.name for p in score.outputs[0].stream.layout.lights] == [
-        f'light_{i}' for i in range(9)
-    ]
+    assert [p.name for p in stream.layout.lights] == [f'light_{i}' for i in range(9)]
     session.history.undo()
     assert session.source_document(key) == original
     assert session.preview(key, {})['coords'] == before
@@ -822,6 +833,7 @@ def test_layout_rejects_changed_count_dimensions_and_nonfinite_coordinates(
     key = 'example:/grid.toml'
     positions = session.preview(key, {})['coords']
     original = session.source_document(key)
+    assert isinstance(positions, list)
     for invalid in [positions[:-1], [[0]] * 9, [[float('inf'), 0]] * 9]:
         with pytest.raises(ValueError):
             session.layout_document(key, 'light', invalid)
@@ -837,6 +849,7 @@ def test_standalone_download_includes_edits_without_marking_sources_saved(
     session.color_document(key, 'light', {'values': [0, 1, 0]})
     view = SpatialView(plane='xz', zoom=1.5, led_size=2, background='#123456')
     result = session.preview_download(key, {}, view)
+    assert isinstance(result['document'], str)
     data = preview_data(result['document'])
     assert data['frames'] == session.preview(key, {})['frames']
     assert data['plane'] == 'xz'

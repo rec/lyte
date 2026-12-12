@@ -17,7 +17,7 @@ class ColorFadeState(State):
 
 
 class ColorFade(effects.ColorFade, Animation[ColorFadeState]):
-    family: ClassVar[Family] = Family.FIELDS
+    family: ClassVar[str] = Family.FIELDS
 
     def initial_state(self, device: Device) -> ColorFadeState:
         validators.validate_span(

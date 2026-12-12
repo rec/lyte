@@ -15,7 +15,7 @@ class ColorChaseState(State):
 
 
 class ColorChase(effects.ColorChase, Animation[ColorChaseState]):
-    family: ClassVar[Family] = Family.EVENTS
+    family: ClassVar[str] = Family.EVENTS
 
     def initial_state(self, device: Device) -> ColorChaseState:
         validators.validate_span(

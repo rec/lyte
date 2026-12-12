@@ -22,7 +22,7 @@ class SearchlightsState(animation.State):
 
 
 class Searchlights(effects.Searchlights, animation.Animation[SearchlightsState]):
-    family: ClassVar[Family] = Family.EVENTS
+    family: ClassVar[str] = Family.EVENTS
 
     def initial_state(self, device: animation.Device) -> SearchlightsState:
         validators.validate_span(

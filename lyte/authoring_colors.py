@@ -8,6 +8,7 @@ from ufor import effects, light_animation
 from ufor.lights import Interpretation, LightType
 
 from .authoring_composition import update_table
+from .show import ShowFileError
 
 
 def color_fields(score: light_animation.AnimationScore) -> dict[str, object]:
@@ -47,7 +48,7 @@ def color_document(
     document = tomlkit.parse(source)
     body = document.get('body')
     if not isinstance(body, Table) or not isinstance(body.get('operation'), Table):
-        raise ValueError('animation operation is missing')
+        raise ShowFileError('animation operation is missing')
     values = operation.model_dump(mode='json')
     update_table(
         body['operation'], {k: values[k] for k in fields}, remove_missing=False

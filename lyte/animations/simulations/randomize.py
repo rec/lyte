@@ -14,7 +14,7 @@ class RandomizeState(State):
 
 
 class Randomize(effects.Randomize, Animation[RandomizeState]):
-    family: ClassVar[Family] = Family.SIMULATIONS
+    family: ClassVar[str] = Family.SIMULATIONS
 
     def initial_state(self, device: Device) -> RandomizeState:
         return RandomizeState(generator=np.random.default_rng(self.seed))

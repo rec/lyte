@@ -10,7 +10,7 @@ from lyte import http_body
 def test_body_reader_accepts_complete_chunks() -> None:
     connection = Mock()
     connection.gettimeout.return_value = 5
-    handler = SimpleNamespace(
+    handler = Mock(
         headers={'Content-Length': '5'},
         connection=connection,
         rfile=BytesIO(b'hello'),
@@ -21,7 +21,7 @@ def test_body_reader_accepts_complete_chunks() -> None:
 
 
 def test_body_reader_rejects_truncated_body() -> None:
-    handler = SimpleNamespace(
+    handler = Mock(
         headers={'Content-Length': '5'},
         connection=Mock(gettimeout=Mock(return_value=5)),
         rfile=BytesIO(b'hi'),
@@ -39,7 +39,7 @@ def test_body_reader_has_absolute_deadline(monkeypatch: pytest.MonkeyPatch) -> N
             clock.now += 3
             return b'a'
 
-    handler = SimpleNamespace(
+    handler = Mock(
         headers={'Content-Length': '5'},
         connection=Mock(gettimeout=Mock(return_value=5)),
         rfile=SlowBody(),

@@ -6,6 +6,8 @@ import tomlkit
 from tomlkit.items import Table
 from ufor.light_animation import AnimationScore
 
+from .show import ShowFileError
+
 
 def composition_document(
     source: str, score: AnimationScore, structure: dict[str, object]
@@ -20,7 +22,7 @@ def composition_document(
     document = tomlkit.parse(source)
     body = document.get('body')
     if not isinstance(body, Table):
-        raise ValueError('animation body is missing')
+        raise ShowFileError('animation body is missing')
     update_table(
         body,
         {

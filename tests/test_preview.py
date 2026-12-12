@@ -4,6 +4,7 @@ import base64
 import gzip
 import json
 from pathlib import Path
+from typing import TypedDict
 
 import pytest
 from ufor import light_animation
@@ -42,7 +43,18 @@ def test_preview_preserves_existing_destination(tmp_path: Path) -> None:
     assert path.read_text() == 'original'
 
 
-def preview_data(value: str) -> dict[str, object]:
+class PreviewData(TypedDict):
+    name: str
+    coords: list[list[float]]
+    frames: list[str]
+    audio: bool
+    plane: str
+    zoom: float
+    ledSize: float
+    background: str
+
+
+def preview_data(value: str) -> PreviewData:
     start = value.index('const data = ') + len('const data = ')
     end = value.index(';\nconst canvas', start)
     data = json.loads(value[start:end])

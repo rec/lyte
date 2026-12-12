@@ -90,7 +90,9 @@ def test_constellation_separates_dims_and_restarts_on_new_note() -> None:
     ['velocity_splash', 'breath_bloom', 'pitch_bend_travel', 'note_age_constellation'],
 )
 def test_reactive_effect_handles_one_light(name: str) -> None:
-    source = patches.build_layer_animation(patch_config.LayerSpec(kind=name, speed=1))
+    source = patches.build_layer_animation(
+        patch_config.LayerSpec.model_validate({'kind': name, 'speed': 1})
+    )
     device = animation.Device(led_count=1)
     state = source.initial_state(device)
     for _ in range(10):

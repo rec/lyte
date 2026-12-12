@@ -73,6 +73,7 @@ def test_wled_only_build_and_rehearsal_need_no_discovery_or_socket(
     session = rehearsal.RehearsalSession(rehearsal.RehearsalConfig(config=path))
     frame = session.request(rehearsal.RehearsalRequest(command='step'))
     assert frame['strings'] == {'right': 3}
+    assert isinstance(frame['frames'], dict)
     assert len(b64decode(frame['frames']['right'])) == 9
     with pytest.raises(ValueError, match='WLED uses configured counts'):
         rehearsal.RehearsalSession(
@@ -109,7 +110,9 @@ def test_mixed_outputs_continue_after_wled_failure_and_share_controls(
             failed = True
             raise OSError('simulated socket acquisition failure')
         acquisitions += 1
-        return wled_output.WledDdpOutput(host, count, socket_factory=lambda *_: socket)
+        return wled_output.WledDdpOutput(
+            host, count, socket_factory=Mock(return_value=socket)
+        )
 
     monkeypatch.setattr(installation, 'WledDdpOutput', acquire)
     right = installation.WledOutput(config.wled['right'], config.timeout)
@@ -161,7 +164,9 @@ def test_mixed_outputs_continue_after_wled_failure_and_share_controls(
     assert service.status_snapshot().strings['right'].frame_count == 2
     assert recovered[0].failure_count == 1
     assert recovered[0].last_error is None
-    assert service.status_snapshot().delivery.output_failures == 1
+    delivery = service.status_snapshot().delivery
+    assert delivery is not None
+    assert delivery.output_failures == 1
     assert acquisitions == (2 if failure == 'send' else 1)
     assert socket.settimeout.call_count == acquisitions
     assert socket.close.call_count == acquisitions

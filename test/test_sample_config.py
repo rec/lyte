@@ -15,9 +15,9 @@ class ExampleInstallation(InstallationFile, frozen=True):
     schedule: DailySchedule | None = DailySchedule(
         latitude=49.44, longitude=1.10, timezone='Europe/Paris'
     )
-    twinkly: dict[str, TwinklySelector] = {
-        'front': TwinklySelector(device_name='Example lights')
-    }
+    twinkly: dict[str, TwinklySelector] = Field(
+        default={'front': TwinklySelector(device_name='Example lights')}
+    )
     animations: dict[str, BoundAnimation] = Field(
         default={
             'wash': BoundAnimation(selector='demo:wash', outputs={'light': 'front'})

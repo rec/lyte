@@ -14,7 +14,7 @@ class GreyCodeState(State):
 
 
 class GreyCode(effects.GreyCode, Animation[GreyCodeState]):
-    family: ClassVar[Family] = Family.PATTERNS
+    family: ClassVar[str] = Family.PATTERNS
 
     def initial_state(self, device: Device) -> GreyCodeState:
         return GreyCodeState()

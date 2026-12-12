@@ -308,17 +308,19 @@ def _handler(session: authoring.AuthoringSession) -> type[BaseHTTPRequestHandler
 
 
 def _request_json(handler: BaseHTTPRequestHandler) -> dict[str, object]:
-    data = json.loads(http_body.read_body(handler))
-    if not isinstance(data, dict):
-        raise ValueError('preview request must be a JSON object')
-    return data
+    match json.loads(http_body.read_body(handler)):
+        case dict() as data:
+            return data
+        case _:
+            raise ValueError('preview request must be a JSON object')
 
 
 def _preview_request(payload: dict[str, object]) -> tuple[str, dict[str, float]]:
-    selector = payload.get('selector')
-    parameters = payload.get('parameters', {})
-    if not isinstance(selector, str):
-        raise ValueError('preview requires a selector')
+    match payload:
+        case {'selector': str() as selector}:
+            parameters = payload.get('parameters', {})
+        case _:
+            raise ValueError('preview requires a selector')
     if not isinstance(parameters, dict) or any(
         not isinstance(name, str)
         or isinstance(value, bool)

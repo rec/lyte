@@ -29,6 +29,12 @@ lyte = "lyte.cli:main"
 [tool.setuptools.packages.find]
 include = ["lyte", "lyte.*"]
 
+[tool.ruff]
+extend-exclude = ["build/lib"]
+
+[tool.ruff.lint]
+extend-select = ["E501"]
+
 [tool.ruff.format]
 quote-style = "single"
 
@@ -44,6 +50,9 @@ dev = [
 
 [tool.pytest.ini_options]
 addopts = "-n auto"
+
+[tool.ty.src]
+exclude = ["build/lib"]
 
 [tool.ty.environment]
 root = ["."]

@@ -15,8 +15,8 @@ class RainbowState(State):
     position: int = 0
 
 
-class Rainbow(effects.Rainbow, Animation[RainbowState]):
-    family: ClassVar[Family] = Family.FIELDS
+class RainbowRenderer(effects.RainbowSettings, Animation[RainbowState]):
+    family: ClassVar[str] = Family.FIELDS
 
     def initial_state(self, device: Device) -> RainbowState:
         validators.validate_span(
@@ -26,6 +26,8 @@ class Rainbow(effects.Rainbow, Animation[RainbowState]):
         )
         return RainbowState()
 
+
+class Rainbow(effects.Rainbow, RainbowRenderer):
     def render(self, device: Device, state: RainbowState) -> NDArray[np.float32]:
         frame = np.zeros((device.led_count, 3), dtype=np.float32)
         for i in range(validators.span_size(device.led_count, self.start, self.end)):

@@ -25,7 +25,7 @@ def solid_rgb_frame(
     return frame
 
 
-def scale_color(color: Sequence[int], level: int | float) -> RGB:
+def scale_color(color: Sequence[int], level: float) -> RGB:
     level = max(0, min(255, round(level)))
     return (
         round(color[0] * level / 255),
@@ -41,7 +41,7 @@ def blend_color(frame: NDArray[np.uint8], index: int, color: Sequence[int]) -> N
         )
 
 
-def wheel_color(position: int | float) -> RGB:
+def wheel_color(position: float) -> RGB:
     position = round(position) % 256
     if position < 85:
         return 255 - position * 3, position * 3, 0

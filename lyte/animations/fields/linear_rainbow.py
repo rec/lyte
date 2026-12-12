@@ -18,7 +18,7 @@ class LinearRainbowState(State):
 
 
 class LinearRainbow(effects.LinearRainbow, Animation[LinearRainbowState]):
-    family: ClassVar[Family] = Family.FIELDS
+    family: ClassVar[str] = Family.FIELDS
 
     def initial_state(self, device: Device) -> LinearRainbowState:
         return LinearRainbowState(
@@ -34,7 +34,6 @@ class LinearRainbow(effects.LinearRainbow, Animation[LinearRainbowState]):
             state.frame_buffer[: state.current + 1] = color
         state.position += self.step
         state.current = 0 if state.current == max_led else state.current + self.step
-        if state.current > max_led:
-            state.current = max_led
+        state.current = min(state.current, max_led)
         state.frame += 1
         return state.frame_buffer

@@ -39,7 +39,7 @@ class ChristmasAnimationTests(unittest.TestCase):
         from lyte.animations.simulations import randomize
 
         device = animation.Device(led_count=4)
-        sources = [
+        sources: list[animation.Animation] = [
             exponential_fade.ExponentialFade(),
             grey_code.GreyCode(),
             rain.Rain(seed=1),

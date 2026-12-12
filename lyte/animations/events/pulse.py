@@ -21,7 +21,7 @@ class PulseState(State):
 
 
 class Pulse(effects.Pulse, Animation[PulseState]):
-    family: ClassVar[Family] = Family.EVENTS
+    family: ClassVar[str] = Family.EVENTS
 
     def initial_state(self, device: Device) -> PulseState:
         return PulseState(

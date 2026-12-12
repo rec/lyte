@@ -19,7 +19,7 @@ class HalvesRainbowState(State):
 
 
 class HalvesRainbow(effects.HalvesRainbow, Animation[HalvesRainbowState]):
-    family: ClassVar[Family] = Family.FIELDS
+    family: ClassVar[str] = Family.FIELDS
 
     def initial_state(self, device: Device) -> HalvesRainbowState:
         return HalvesRainbowState(
@@ -42,7 +42,6 @@ class HalvesRainbow(effects.HalvesRainbow, Animation[HalvesRainbowState]):
         state.current = (
             0 if state.current == center_floor else state.current + self.step
         )
-        if state.current > center_floor:
-            state.current = center_floor
+        state.current = min(state.current, center_floor)
         state.frame += 1
         return state.frame_buffer

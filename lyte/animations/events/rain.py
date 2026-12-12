@@ -17,7 +17,7 @@ class RainState(State):
 
 
 class Rain(effects.Rain, Animation[RainState]):
-    family: ClassVar[Family] = Family.EVENTS
+    family: ClassVar[str] = Family.EVENTS
 
     def initial_state(self, device: Device) -> RainState:
         return RainState(

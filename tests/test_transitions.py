@@ -12,6 +12,7 @@ from lyte import installation_config, installation_playback
 @pytest.fixture
 def playback() -> installation_playback.InstallationPlayback:
     original = codec.parse_score(Path('examples/scores/grid.toml').read_text())
+    assert isinstance(original, light_animation.AnimationScore)
     entries = []
     for name, color in [('red', [1, 0, 0]), ('blue', [0, 0, 1]), ('green', [0, 1, 0])]:
         score = original.model_copy(
@@ -93,6 +94,8 @@ def test_both_live_animations_receive_midi_and_obey_their_gates(
     playback.command('select_animation', {'name': 'blue', 'duration': 2})
     playback.render(1)
     playback.receive_midi(mido.Message('control_change', control=2, value=80))
+    assert playback.outgoing is not None
+    assert playback.active is not None
     assert playback.outgoing.performance.breath == 80
     assert playback.active.performance.breath == 80
     playback.receive_midi(mido.Message('note_off', note=60))

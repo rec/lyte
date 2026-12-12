@@ -25,7 +25,7 @@ class FireAndEmbersState(State):
 
 
 class FireAndEmbers(effects.FireAndEmbers, Animation[FireAndEmbersState]):
-    family: ClassVar[Family] = Family.SIMULATIONS
+    family: ClassVar[str] = Family.SIMULATIONS
 
     def initial_state(self, device: Device) -> FireAndEmbersState:
         return FireAndEmbersState(

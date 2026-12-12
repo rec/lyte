@@ -96,6 +96,7 @@ def test_audio_editor_html_and_movie_frames_match_through_eof(
     )
     editor = session.preview('audio:/spectrum.toml', {})
     assert editor['audio'] is True
+    assert isinstance(editor['frames'], list)
     assert [base64.b64decode(f) for f in editor['frames']] == html_frames
     process = Mock()
     process.stdin.closed = False

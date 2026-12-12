@@ -24,8 +24,8 @@ class TwinkleState(State):
     random: random.Random
 
 
-class Twinkle(effects.Twinkle, Animation[TwinkleState]):
-    family: ClassVar[Family] = Family.EVENTS
+class TwinkleRenderer(effects.TwinkleSettings, Animation[TwinkleState]):
+    family: ClassVar[str] = Family.EVENTS
 
     @property
     def bounded_speed(self) -> int:
@@ -63,6 +63,10 @@ class Twinkle(effects.Twinkle, Animation[TwinkleState]):
                 frame[i] = float_color_from_rgb(scale_color(pixel.color, pixel.level))
         state.frame += 1
         return frame
+
+
+class Twinkle(effects.Twinkle, TwinkleRenderer):
+    pass
 
 
 def pick_twinkle_led(

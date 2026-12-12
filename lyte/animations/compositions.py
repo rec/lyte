@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from itertools import pairwise
 from typing import ClassVar, Literal
 
 import numpy as np
@@ -28,7 +29,7 @@ class ChildrenState(State):
 
 
 class Segments(ConfiguredAnimation[ChildrenState], frozen=True):
-    family: ClassVar[Family] = Family.COMPOSITIONS
+    family: ClassVar[Family | None] = Family.COMPOSITIONS
 
     sources: list[SkipValidation[Animation]] = Field(min_length=1)
     placements: list[Placement] = Field(min_length=1)
@@ -38,10 +39,7 @@ class Segments(ConfiguredAnimation[ChildrenState], frozen=True):
         if len(self.sources) != len(self.placements):
             raise ValueError('each source requires one placement')
         ordered = sorted(self.placements, key=lambda p: p.start)
-        if any(
-            a.start + a.led_count > b.start
-            for a, b in zip(ordered, ordered[1:], strict=False)
-        ):
+        if any(a.start + a.led_count > b.start for a, b in pairwise(ordered)):
             raise ValueError('segment placements must not overlap; use Mix')
         return self
 
@@ -71,7 +69,7 @@ class MixState(ChildrenState):
 
 
 class Mix(ConfiguredAnimation[MixState], frozen=True):
-    family: ClassVar[Family] = Family.COMPOSITIONS
+    family: ClassVar[Family | None] = Family.COMPOSITIONS
 
     sources: list[SkipValidation[Animation]] = Field(min_length=1)
     weights: list[float] = Field(min_length=1)
@@ -131,7 +129,7 @@ class Fade(BaseModel, frozen=True):
 
 
 class Crossfade(ConfiguredAnimation[TimedChildrenState], frozen=True):
-    family: ClassVar[Family] = Family.COMPOSITIONS
+    family: ClassVar[Family | None] = Family.COMPOSITIONS
 
     sources: list[SkipValidation[Animation]] = Field(min_length=2, max_length=2)
     fade: Fade
@@ -153,7 +151,7 @@ class Crossfade(ConfiguredAnimation[TimedChildrenState], frozen=True):
 
 
 class Reverse(ConfiguredAnimation[ChildrenState], frozen=True):
-    family: ClassVar[Family] = Family.COMPOSITIONS
+    family: ClassVar[Family | None] = Family.COMPOSITIONS
 
     sources: list[SkipValidation[Animation]] = Field(min_length=1, max_length=1)
 
@@ -174,7 +172,7 @@ class EnvelopePoint(BaseModel, frozen=True):
 
 
 class Envelope(ConfiguredAnimation[TimedChildrenState], frozen=True):
-    family: ClassVar[Family] = Family.COMPOSITIONS
+    family: ClassVar[Family | None] = Family.COMPOSITIONS
 
     sources: list[SkipValidation[Animation]] = Field(min_length=1, max_length=1)
     points: list[EnvelopePoint] = Field(min_length=1)
@@ -214,7 +212,7 @@ class Cue(BaseModel, frozen=True):
 
 
 class Sequence(ConfiguredAnimation[TimedChildrenState], frozen=True):
-    family: ClassVar[Family] = Family.COMPOSITIONS
+    family: ClassVar[Family | None] = Family.COMPOSITIONS
 
     sources: list[SkipValidation[Animation]] = Field(min_length=1)
     cues: list[Cue] = Field(min_length=1)

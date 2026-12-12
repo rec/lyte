@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 from base64 import b64encode
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field, replace
 from fractions import Fraction
 from hashlib import sha256
@@ -246,7 +246,7 @@ class AuthoringSession:
         operation = _operation_template(template, entry.score)
         body = document.get('body')
         if not isinstance(body, Table):
-            raise ValueError(f'{source}: animation body is missing')
+            raise show.ShowFileError(f'{source}: animation body is missing')
         body['operation'] = tomlkit.item(operation.model_dump(mode='json'))
         text = tomlkit.dumps(document)
         return self._apply_document(entry_key, output, text)
@@ -267,20 +267,20 @@ class AuthoringSession:
         )
         body = document.get('body')
         if not isinstance(body, Table):
-            raise ValueError(f'{source}: animation body is missing')
+            raise show.ShowFileError(f'{source}: animation body is missing')
         operation = body.get('operation')
         if not isinstance(operation, Table):
-            raise ValueError(f'{source}: animation operation is missing')
+            raise show.ShowFileError(f'{source}: animation operation is missing')
         if isinstance(entry.score.body.operation, light_animation.Cues):
             events = timing.get('events')
             cues = operation.get('cues')
             if not isinstance(events, list) or not isinstance(cues, list):
-                raise ValueError('cues require timing events')
+                raise show.ShowFileError('cues require timing events')
             if len(events) != len(cues):
                 raise ValueError('cues require one timing event per cue')
             for index, (event, cue) in enumerate(zip(events, cues, strict=True)):
                 if not isinstance(event, dict) or not isinstance(cue, Table):
-                    raise ValueError('cues require timing events')
+                    raise show.ShowFileError('cues require timing events')
                 cue['start'] = _rational_value(event.get('start'), f'cue {index} start')
                 cue['duration'] = _rational_value(
                     event.get('duration'), f'cue {index} duration'
@@ -288,10 +288,10 @@ class AuthoringSession:
         elif isinstance(entry.score.body.operation, light_animation.Crossfade):
             fade = operation.get('fade')
             if not isinstance(fade, Table):
-                raise ValueError(f'{source}: crossfade is missing its fade')
+                raise show.ShowFileError(f'{source}: crossfade is missing its fade')
             fade['duration'] = _rational_value(timing.get('duration'), 'fade duration')
         else:
-            raise ValueError(
+            raise show.ShowFileError(
                 'selected operation has no editable cue or crossfade timing'
             )
         text = tomlkit.dumps(document)
@@ -320,17 +320,17 @@ class AuthoringSession:
         )
         body = document.get('body')
         if not isinstance(body, Table):
-            raise ValueError(f'{source}: animation body is missing')
+            raise show.ShowFileError(f'{source}: animation body is missing')
         document_operation = body.get('operation')
         if not isinstance(document_operation, Table):
-            raise ValueError(f'{source}: animation operation is missing')
+            raise show.ShowFileError(f'{source}: animation operation is missing')
         for name, value in _operation_fields(edited_operation).items():
             document_operation[name] = tomlkit.item(value)
         text = tomlkit.dumps(document)
         return self._apply_document(entry_key, output, text)
 
     def layout_document(
-        self, entry_key: str, output: str, positions: list[object]
+        self, entry_key: str, output: str, positions: Sequence[object]
     ) -> str:
         entry = self.library.entries.get(entry_key)
         if (
@@ -446,7 +446,7 @@ class AuthoringSession:
     ) -> tuple[Library, list[AuthorAnimation]]:
         edited = codec.parse_score(text)
         if not isinstance(edited, AnimationScore):
-            raise ValueError('edited score is not an animation')
+            raise show.ShowFileError('edited score is not an animation')
         library = _validation_library(self.library, entry_key, edited)
         broken = [
             e.key
@@ -606,7 +606,7 @@ def _composition_tree(
         part = composition.parts[path]
         score = composition.scores[part.score].score
         if not isinstance(score, AnimationScore):
-            raise ValueError(f'{path}: score is not an animation')
+            raise show.ShowFileError(f'{path}: score is not an animation')
         operation = score.body.operation
         entry = library.entries[part.score]
         children = []
@@ -697,11 +697,11 @@ def _rational_text(value: Fraction) -> str:
 
 def _rational_value(value: object, name: str) -> str:
     if not isinstance(value, str):
-        raise ValueError(f'{name} must be a rational number')
+        raise show.ShowFileError(f'{name} must be a rational number')
     try:
         return _rational_text(Fraction(value))
     except (ValueError, ZeroDivisionError) as error:
-        raise ValueError(f'{name} must be a rational number') from error
+        raise show.ShowFileError(f'{name} must be a rational number') from error
 
 
 def _operation_fields(operation: Model) -> dict[str, str | int | float | bool]:

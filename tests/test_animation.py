@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import unittest
+from typing import cast
 
 import numpy as np
 from numpy import testing as npt
@@ -125,7 +126,9 @@ class AnimationFrameTests(unittest.TestCase):
 
         self.assertIs(animation.validate_float_light_frame(2, 3, frame), frame)
         with self.assertRaisesRegex(ValueError, 'dtype float32'):
-            animation.validate_float_light_frame(2, 3, frame.astype(np.float64))
+            animation.validate_float_light_frame(
+                2, 3, cast(NDArray[np.float32], frame.astype(np.float64))
+            )
         with self.assertRaisesRegex(ValueError, 'shape light_count x light channels'):
             animation.validate_float_light_frame(2, 4, frame)
         with self.assertRaisesRegex(ValueError, 'finite'):

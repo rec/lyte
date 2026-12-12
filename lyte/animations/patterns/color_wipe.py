@@ -16,7 +16,7 @@ class ColorWipeState(State):
 
 
 class ColorWipe(effects.ColorWipe, Animation[ColorWipeState]):
-    family: ClassVar[Family] = Family.PATTERNS
+    family: ClassVar[str] = Family.PATTERNS
 
     def initial_state(self, device: Device) -> ColorWipeState:
         validators.validate_span(

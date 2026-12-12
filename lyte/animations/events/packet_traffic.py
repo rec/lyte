@@ -29,7 +29,7 @@ class PacketTrafficState(State):
 
 
 class PacketTraffic(effects.PacketTraffic, Animation[PacketTrafficState]):
-    family: ClassVar[Family] = Family.EVENTS
+    family: ClassVar[str] = Family.EVENTS
 
     def initial_state(self, device: Device) -> PacketTrafficState:
         generator = random.Random(self.seed)

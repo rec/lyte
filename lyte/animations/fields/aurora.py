@@ -25,7 +25,7 @@ class AuroraState(State):
 
 
 class Aurora(effects.Aurora, Animation[AuroraState]):
-    family: ClassVar[Family] = Family.FIELDS
+    family: ClassVar[str] = Family.FIELDS
 
     def initial_state(self, device: Device) -> AuroraState:
         generator = random.Random(self.seed)

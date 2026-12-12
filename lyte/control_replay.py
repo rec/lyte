@@ -54,7 +54,7 @@ class ControlReplay:
             elif event.command == 'reset_midi':
                 playback.reset_midi()
             else:
-                result = playback.command(event.command, event.params)
-                if isinstance(result, ipc.Error):
-                    raise ValueError(result.message)
+                match playback.command(event.command, event.params):
+                    case ipc.Error(message=message):
+                        raise ValueError(message)
         return delivery.at

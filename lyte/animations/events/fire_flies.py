@@ -16,7 +16,7 @@ class FireFliesState(State):
 
 
 class FireFlies(effects.FireFlies, Animation[FireFliesState]):
-    family: ClassVar[Family] = Family.EVENTS
+    family: ClassVar[str] = Family.EVENTS
 
     def initial_state(self, device: Device) -> FireFliesState:
         validate_span(

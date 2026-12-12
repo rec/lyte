@@ -28,7 +28,7 @@ class ReactionDiffusionStripState(State):
 class ReactionDiffusionStrip(
     effects.ReactionDiffusionStrip, Animation[ReactionDiffusionStripState]
 ):
-    family: ClassVar[Family] = Family.SIMULATIONS
+    family: ClassVar[str] = Family.SIMULATIONS
 
     def initial_state(self, device: Device) -> ReactionDiffusionStripState:
         generator = random.Random(self.seed)

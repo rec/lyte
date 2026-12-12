@@ -25,7 +25,7 @@ class CellularAutomatonState(State):
 
 
 class CellularAutomaton(effects.CellularAutomaton, Animation[CellularAutomatonState]):
-    family: ClassVar[Family] = Family.SIMULATIONS
+    family: ClassVar[str] = Family.SIMULATIONS
 
     def initial_state(self, device: Device) -> CellularAutomatonState:
         generator = np.random.default_rng(self.seed)

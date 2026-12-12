@@ -14,7 +14,7 @@ class ColorPatternState(State):
 
 
 class ColorPattern(effects.ColorPattern, Animation[ColorPatternState]):
-    family: ClassVar[Family] = Family.PATTERNS
+    family: ClassVar[str] = Family.PATTERNS
 
     def initial_state(self, device: Device) -> ColorPatternState:
         return ColorPatternState()

@@ -2,8 +2,8 @@ from __future__ import annotations
 
 from ufor import effects
 
-from .twinkle import Twinkle
+from .twinkle import TwinkleRenderer
 
 
-class WhiteTwinkle(effects.WhiteTwinkle, Twinkle):
+class WhiteTwinkle(effects.WhiteTwinkle, TwinkleRenderer):
     pass

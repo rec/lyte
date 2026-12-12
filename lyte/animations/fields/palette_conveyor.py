@@ -18,7 +18,7 @@ from .. import numerical
 
 
 class PaletteConveyor(effects.PaletteConveyor, Animation[State]):
-    family: ClassVar[Family] = Family.FIELDS
+    family: ClassVar[str] = Family.FIELDS
 
     def render(self, device: Device, state: State) -> NDArray[np.float32]:
         direction = -1 if self.reverse else 1

@@ -47,8 +47,6 @@ FloatRGB = tuple[float, float, float]
 
 
 class Animation[StateT: State]:
-    family: ClassVar[Family | None] = None
-
     def initial_state(self, device: Device) -> StateT:
         return cast(StateT, State())
 
@@ -59,6 +57,7 @@ class Animation[StateT: State]:
 class ConfiguredAnimation[StateT: State](
     pydantic.BaseModel, Animation[StateT], frozen=True
 ):
+    family: ClassVar[Family | None] = None
     model_config = pydantic.ConfigDict(arbitrary_types_allowed=True)
 
 

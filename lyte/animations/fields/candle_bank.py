@@ -24,7 +24,7 @@ class CandleBankState(State):
 
 
 class CandleBank(effects.CandleBank, Animation[CandleBankState]):
-    family: ClassVar[Family] = Family.FIELDS
+    family: ClassVar[str] = Family.FIELDS
 
     def initial_state(self, device: Device) -> CandleBankState:
         generator = random.Random(self.seed)

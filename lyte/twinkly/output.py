@@ -33,13 +33,13 @@ class OutputControl(BaseModel, frozen=True):
 
     @classmethod
     def from_response(cls, data: dict[str, object]) -> OutputControl:
-        raw_value = data.get('value')
-        if isinstance(raw_value, str):
-            value = int(raw_value)
-        elif isinstance(raw_value, int):
-            value = raw_value
-        else:
-            raise ValueError('output control response did not include integer value')
+        match data:
+            case {'value': (str() | int()) as raw_value}:
+                value = int(raw_value)
+            case _:
+                raise ValueError(
+                    'output control response did not include integer value'
+                )
         raw_mode = data.get('mode', 'enabled')
         if raw_mode == 'enabled':
             mode: OutputControlMode = 'enabled'

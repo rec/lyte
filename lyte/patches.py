@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import sys
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -69,7 +69,7 @@ class DeclarativeLightPatch(
     def restore_layer_configs(self) -> None:
         for name, layer in self.layers.items():
             if not isinstance(layer, midi.RegionLightPatch):
-                raise ValueError(
+                raise patch_config.PatchLibraryError(
                     'Declarative patch layers must be region light patches'
                 )
             layer.config = self.base_layer_configs[name]
@@ -127,14 +127,16 @@ def map_binding_value(mapping: patch_config.LinearMapSpec, value: int) -> float:
 
 def set_layer_speed(layer: midi.LightPatch, speed: float) -> None:
     if not isinstance(layer, midi.RegionLightPatch):
-        raise ValueError('Layer speed control requires a region light patch')
+        raise patch_config.PatchLibraryError(
+            'Layer speed control requires a region light patch'
+        )
     sources = []
     for source in layer.config.sources:
         if isinstance(source, RandomWalk):
             source = source.model_copy(update={'speed': speed})
-        elif isinstance(source, twinkle.Twinkle):
+        elif isinstance(source, twinkle.TwinkleRenderer):
             source = source.model_copy(update={'speed': round(speed)})
-        elif isinstance(source, color_chase.ColorChase | rainbow.Rainbow):
+        elif isinstance(source, color_chase.ColorChase | rainbow.RainbowRenderer):
             source = source.model_copy(update={'step': max(1, round(speed))})
         elif isinstance(source, reactive.ReactiveAnimation):
             source = source.model_copy(update={'speed': speed})
@@ -287,7 +289,7 @@ class PatchCommandConfig:
     region_duration: Seconds = 3.0
     fps: FramesPerSecond = 20.0
     duration: Seconds | None = None
-    midi_input: midi.MidiIn = midi.MidiIn()
+    midi_input: midi.MidiIn = field(default_factory=midi.MidiIn)
     host: str | None = None
     timeout: Seconds = 5.0
     discovery_timeout: Seconds | None = None

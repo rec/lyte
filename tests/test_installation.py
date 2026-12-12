@@ -25,6 +25,7 @@ from lyte import (
     installation_config,
     installation_playback,
     metrics,
+    rendering,
     runtime_control,
     show,
 )
@@ -631,6 +632,7 @@ def test_live_recording_uses_real_delivery_times_without_starting_test_devices(
     engine.select('across')
     for index in range(2):
         at = replay.apply(engine)
+        assert at is not None
         assert at == 100 + index / 2
         actual = engine.render(at)
         for (_, frame), expected in zip(
@@ -744,21 +746,8 @@ def test_installation_service_uses_shared_lyte_identity(tmp_path: Path) -> None:
 
 
 def test_service_maps_midi_into_the_active_animation(tmp_path: Path) -> None:
-    class Active:
-        name = 'across'
-
-        def __init__(self) -> None:
-            self.calls: list[tuple[runtime_control.MidiPerformance, bool]] = []
-
-        def apply_performance(
-            self,
-            performance: runtime_control.MidiPerformance,
-            *,
-            restart: bool = False,
-        ) -> None:
-            self.calls.append((performance.model_copy(deep=True), restart))
-
-    active = Active()
+    active = Mock(spec=installation_playback.ActiveAnimation)
+    active.name = 'across'
     service = installation.InstallationService.model_construct(
         config=installation_config.parse_installation(
             example_installation()
@@ -791,7 +780,9 @@ def test_service_maps_midi_into_the_active_animation(tmp_path: Path) -> None:
     assert status.note == 64
     assert status.breath == 80
     assert status.pitch_bend == -4096
-    assert [restart for _, restart in active.calls] == [True, False, False]
+    assert [
+        call.kwargs['restart'] for call in active.apply_performance.call_args_list
+    ] == [True, False, False]
 
 
 def test_installation_command_installs_reccy_service(
@@ -870,19 +861,22 @@ def test_installation_service_commands_report_explicit_status(
 def discovered(host: str, **values: object) -> installation.DiscoveredTwinkly:
     return installation.DiscoveredTwinkly(
         host=host,
-        device=diagnostic.TwinklyDeviceInfo(raw=values, **values),
+        device=diagnostic.TwinklyDeviceInfo.model_validate({'raw': values, **values}),
     )
 
 
-class CountingPrepared:
+class CountingPrepared(rendering.PreparedAnimation):
     def __init__(self) -> None:
         self.render_count = 0
         self.parameters: dict[str, float] = {}
-        self.rate = Fraction(20)
         self.tick = 0
         self.timing = metrics.RenderCost(fps=20, light_count=2)
 
-    def byte_frame(self, wired: bool) -> NDArray[np.uint8]:
+    @property
+    def rate(self) -> Fraction:
+        return Fraction(20)
+
+    def byte_frame(self, wired: bool = False) -> NDArray[np.uint8]:
         assert wired
         self.render_count += 1
         self.tick += 1

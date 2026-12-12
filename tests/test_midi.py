@@ -7,7 +7,7 @@ import mido
 import numpy as np
 from numpy import testing as npt
 from numpy.typing import NDArray
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from lyte import animation, midi
 from lyte.animations import compositions
@@ -41,19 +41,14 @@ class MidiInputTests(unittest.TestCase):
         open_input.assert_called_once_with('WX7')
 
     def test_input_messages_preserves_arrival_order(self) -> None:
-        class Port:
-            messages = iter(
-                [
-                    mido.Message('control_change', channel=2, control=2, value=32),
-                    mido.Message('note_on', channel=2, note=60, velocity=100),
-                    mido.Message('pitchwheel', channel=2, pitch=1024),
-                ]
-            )
-
-            def poll(self) -> mido.Message | None:
-                return next(self.messages, None)
-
-        messages = list(midi.input_messages(Port(), midi.MidiIn(channel=3)))
+        port = mock.Mock()
+        port.poll.side_effect = [
+            mido.Message('control_change', channel=2, control=2, value=32),
+            mido.Message('note_on', channel=2, note=60, velocity=100),
+            mido.Message('pitchwheel', channel=2, pitch=1024),
+            None,
+        ]
+        messages = list(midi.input_messages(port, midi.MidiIn(channel=3)))
 
         self.assertEqual(
             [message.type for message in messages],
@@ -61,19 +56,14 @@ class MidiInputTests(unittest.TestCase):
         )
 
     def test_input_messages_filters_by_selected_channel_in_arrival_order(self) -> None:
-        class Port:
-            messages = iter(
-                [
-                    mido.Message('note_on', channel=2, note=60, velocity=100),
-                    mido.Message('control_change', channel=1, control=2, value=64),
-                    mido.Message('note_off', channel=2, note=60),
-                ]
-            )
-
-            def poll(self) -> mido.Message | None:
-                return next(self.messages, None)
-
-        messages = list(midi.input_messages(Port(), midi.MidiIn(channel=3)))
+        port = mock.Mock()
+        port.poll.side_effect = [
+            mido.Message('note_on', channel=2, note=60, velocity=100),
+            mido.Message('control_change', channel=1, control=2, value=64),
+            mido.Message('note_off', channel=2, note=60),
+            None,
+        ]
+        messages = list(midi.input_messages(port, midi.MidiIn(channel=3)))
 
         self.assertEqual([msg.type for msg in messages], ['note_on', 'note_off'])
         self.assertEqual([msg.note for msg in messages], [60, 60])
@@ -139,7 +129,7 @@ class MidiTests(unittest.TestCase):
             note: int
 
         class TestPatch(midi.Patch[Config, State]):
-            ended_notes: list[int] = []
+            ended_notes: list[int] = Field(default_factory=list)
 
             def make_state(self, msg: mido.Message) -> State:
                 return State(note=msg.note)
@@ -242,7 +232,7 @@ class MidiTests(unittest.TestCase):
             pass
 
         class TestPatch(midi.Patch[Config, State]):
-            programs: list[int] = []
+            programs: list[int] = Field(default_factory=list)
 
             def make_state(self, msg: mido.Message) -> State:
                 return State()

@@ -25,7 +25,7 @@ class ConfettiWithDecayState(State):
 
 
 class ConfettiWithDecay(effects.ConfettiWithDecay, Animation[ConfettiWithDecayState]):
-    family: ClassVar[Family] = Family.EVENTS
+    family: ClassVar[str] = Family.EVENTS
 
     def initial_state(self, device: Device) -> ConfettiWithDecayState:
         return ConfettiWithDecayState(

@@ -40,14 +40,13 @@ def test_laser_values_cut_preserve_centres_and_black_out_only_mode(
     engine.select('idle')
     assert isinstance(engine.command('test', {}), ipc.Error)
     snapshots = {}
-    for tick, (name, params) in enumerate(
-        [
-            ('select_animation', {'name': 'circle'}),
-            ('select_animation', {'name': 'square', 'duration': 2}),
-            ('master_level', {'level': 0}),
-            ('blackout', {}),
-        ]
-    ):
+    commands: list[tuple[str, dict[str, object]]] = [
+        ('select_animation', {'name': 'circle'}),
+        ('select_animation', {'name': 'square', 'duration': 2}),
+        ('master_level', {'level': 0}),
+        ('blackout', {}),
+    ]
+    for tick, (name, params) in enumerate(commands):
         engine.command(name, params)
         assert engine.render(tick) == []
         snapshots[name + str(tick)] = engine.dmx_frames[1].slots[:9].tolist()
@@ -110,9 +109,11 @@ def test_fixture_controls_and_recording_replay_share_delivery_boundaries(
 def test_invalid_fixture_configuration_fails_before_discovery(
     definition: dict[str, object], problem: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    assert isinstance(definition['dmx'], dict)
     fixture = definition['dmx']['laser']
     if problem == 'overlap':
         definition['dmx']['other'] = dict(fixture)
+        assert isinstance(definition['animations'], dict)
         for look in definition['animations'].values():
             look['fixtures']['other'] = {}
     elif problem == 'range':
@@ -134,6 +135,7 @@ def test_invalid_fixture_configuration_fails_before_discovery(
     elif problem == 'blackout':
         fixture['blackout']['unknown'] = 0
     else:
+        assert isinstance(definition['artnet'], dict)
         definition['artnet']['universe_offset'] = 32768
     discovery = Mock(side_effect=AssertionError('must not discover'))
     monkeypatch.setattr(installation, 'discover_assignments', discovery)
@@ -145,7 +147,9 @@ def test_invalid_fixture_configuration_fails_before_discovery(
 def test_two_fixtures_share_one_artnet_packet_and_rehearsal_has_no_network(
     definition: dict[str, object], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    assert isinstance(definition['dmx'], dict)
     definition['dmx']['other'] = definition['dmx']['laser'] | {'start_channel': 10}
+    assert isinstance(definition['animations'], dict)
     for look in definition['animations'].values():
         look['fixtures']['other'] = {
             'mode': 'manual',
@@ -159,6 +163,7 @@ def test_two_fixtures_share_one_artnet_packet_and_rehearsal_has_no_network(
     session = rehearsal.RehearsalSession(rehearsal.RehearsalConfig(config=path))
     result = session.request(rehearsal.RehearsalRequest(command='step'))
     socket.assert_not_called()
+    assert isinstance(result['dmx_frames'], dict)
     assert result['dmx_frames'][1][:18] == [
         0,
         0,
@@ -196,6 +201,7 @@ def test_artnet_failure_does_not_stop_pixels_and_shutdown_uses_profile_blackout(
     definition['twinkly'] = {'pixels': {}}
     definition['fps'] = 2
     definition['initial_animation'] = 'circle'
+    assert isinstance(definition['animations'], dict)
     for look in definition['animations'].values():
         look.update(selector='grid', outputs={'light': 'pixels'})
     config = installation_config.parse_installation(definition)
@@ -221,6 +227,7 @@ def test_artnet_failure_does_not_stop_pixels_and_shutdown_uses_profile_blackout(
         monkeypatch.setattr(installation.InstallationService, method, lambda self: None)
     assert service.run(duration=1) == 0
     assert pixels.send.call_count == 2
+    assert service.artnet_output is not None
     assert service.artnet_output.status.failure_count == 1
     assert socket.sendto.call_args.args[0][18:27] == bytes(
         [0, 0, 64, 64, 64, 64, 64, 64, 128]
@@ -233,6 +240,7 @@ def test_failed_profile_fingerprint_disables_recording_without_stopping_fixture(
 ) -> None:
     profile = tmp_path / 'laser.toml'
     profile.write_bytes(Path('examples/fixtures/laser.toml').read_bytes())
+    assert isinstance(definition['dmx'], dict)
     definition['dmx']['laser']['profile'] = str(profile)
     config = installation_config.parse_installation(definition)
     library = installation_playback.load_library(config)

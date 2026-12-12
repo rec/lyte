@@ -76,8 +76,8 @@ def test_spatial_movie_preserves_orientation_and_renders_at_projected_centres(
     )
     colors = np.array([[255, 0, 0], [0, 255, 0], [0, 0, 255]], dtype=np.uint8)
     frame = renderer.render(colors)
-    for point, color in zip(points, colors, strict=True):
-        assert frame[round(point[1]), round(point[0])].tolist() == color.tolist()
+    for (x, y), color in zip(points.tolist(), colors, strict=True):
+        assert frame[round(y), round(x)].tolist() == color.tolist()
     assert frame[0, 0].tolist() == [18, 52, 86]
 
 

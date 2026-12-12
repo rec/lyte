@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 import random
 from dataclasses import dataclass
+from typing import ClassVar
 
 import numpy as np
 import pydantic
@@ -47,6 +48,7 @@ class AudioState(animation.State):
 
 
 class AudioReactiveAnimation(pydantic.BaseModel, frozen=True):
+    family: ClassVar[animation.Family | None] = None
     gradient: reactivity.Gradient = _RAINBOW
 
     model_config = pydantic.ConfigDict(arbitrary_types_allowed=True)
@@ -102,7 +104,10 @@ class AudioSpectrum(
         state.levels = np.asarray(
             [
                 reactivity.smooth(
-                    current, target * self.gain, self.smoothing, 1 / state.fps
+                    float(current),
+                    float(target) * self.gain,
+                    self.smoothing,
+                    1 / state.fps,
                 )
                 for current, target in zip(state.levels, levels, strict=True)
             ],

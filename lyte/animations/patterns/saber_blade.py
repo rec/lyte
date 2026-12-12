@@ -16,7 +16,7 @@ class SaberBladeState(State):
 
 
 class SaberBlade(effects.SaberBlade, Animation[SaberBladeState]):
-    family: ClassVar[Family] = Family.PATTERNS
+    family: ClassVar[str] = Family.PATTERNS
 
     def initial_state(self, device: Device) -> SaberBladeState:
         return SaberBladeState(speed=self.speed)

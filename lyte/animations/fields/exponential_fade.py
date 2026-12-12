@@ -14,7 +14,7 @@ class ExponentialFadeState(State):
 
 
 class ExponentialFade(effects.ExponentialFade, Animation[ExponentialFadeState]):
-    family: ClassVar[Family] = Family.FIELDS
+    family: ClassVar[str] = Family.FIELDS
 
     def initial_state(self, device: Device) -> ExponentialFadeState:
         return ExponentialFadeState(

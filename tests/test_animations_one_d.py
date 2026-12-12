@@ -261,7 +261,8 @@ def test_builder_constructs_one_d_animation(
     name: str, expected_type: type[animation.Animation]
 ) -> None:
     effect_type = build.EFFECT_RENDERERS[name]
-    data = {'effect': name}
+    assert issubclass(effect_type, effects.Effect)
+    data: dict[str, object] = {'effect': name}
     if 'seed' in effect_type.model_fields:
         data['seed'] = 3
     description = TypeAdapter(effects.EffectValue).validate_python(data)

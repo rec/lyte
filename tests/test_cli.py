@@ -40,9 +40,8 @@ def test_cli_normalizes_units_before_dispatch(
 
 
 def test_cli_rejects_incompatible_duration_units() -> None:
-    with patch.object(cli, 'run_command') as run:
-        with pytest.raises(SystemExit):
-            cli.main(['animate', 'rainbow', '--duration', '5m'])
+    with patch.object(cli, 'run_command') as run, pytest.raises(SystemExit):
+        cli.main(['animate', 'rainbow', '--duration', '5m'])
     run.assert_not_called()
 
 

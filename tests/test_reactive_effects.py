@@ -20,8 +20,10 @@ FEATURES = AudioFeatures(
 
 
 @pytest.mark.parametrize('factory', list(reactive_effects.EFFECTS.values()))
-def test_reactive_catalogue_renders_valid_changing_one_dimensional_frames(
-    factory: Callable[[], reactive_effects.AudioReactiveAnimation],
+def test_reactive_catalogue_renders_valid_changing_one_dimensional_frames[
+    S: reactive_effects.AudioState
+](
+    factory: Callable[[], animation.Animation[S]],
 ) -> None:
     source = factory()
     device = animation.Device(led_count=32)
@@ -40,8 +42,8 @@ def test_reactive_catalogue_renders_valid_changing_one_dimensional_frames(
 
 
 @pytest.mark.parametrize('factory', list(reactive_effects.EFFECTS.values()))
-def test_reactive_catalogue_supports_a_single_light(
-    factory: Callable[[], reactive_effects.AudioReactiveAnimation],
+def test_reactive_catalogue_supports_a_single_light[S: reactive_effects.AudioState](
+    factory: Callable[[], animation.Animation[S]],
 ) -> None:
     source = factory()
     device = animation.Device(led_count=1)

@@ -10,7 +10,7 @@ from ...animation import Animation, Device, Family, State
 
 
 class LinearGradient(effects.LinearGradient, Animation[State]):
-    family: ClassVar[Family] = Family.FIELDS
+    family: ClassVar[str] = Family.FIELDS
 
     def render(self, device: Device, state: State) -> NDArray[np.float32]:
         values = np.linspace(

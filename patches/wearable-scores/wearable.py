@@ -57,33 +57,41 @@ def _parameter(name: str, minimum: float, maximum: float, default: float) -> Par
 class WearableScore(rendering.PythonAnimationScore):
     name: str = 'wearable'
     title: str = 'Wearable patch'
-    tags: list[str] = []
-    timebases: list[Timebase] = [Timebase(name='frames', rate=Rate(numerator=60))]
-    outputs: list[Output] = [
-        Output(
-            name='light',
-            stream=LightType(
-                timebase='frames',
-                components=['red', 'green', 'blue'],
-                interpretation=Interpretation.drive,
-                layout=_LAYOUT,
+    tags: list[str] = Field(default_factory=list)
+    timebases: list[Timebase] = Field(
+        default=[Timebase(name='frames', rate=Rate(numerator=60))]
+    )
+    outputs: list[Output] = Field(
+        default=[
+            Output(
+                name='light',
+                stream=LightType(
+                    timebase='frames',
+                    components=['red', 'green', 'blue'],
+                    interpretation=Interpretation.drive,
+                    layout=_LAYOUT,
+                ),
+                binding=LightBinding(),
+            )
+        ]
+    )
+    parameters: list[ParameterExport] = Field(
+        default=[
+            ParameterExport(
+                name='note', binding=Target(name='renderer', parameter='note')
             ),
-            binding=LightBinding(),
-        )
-    ]
-    parameters: list[ParameterExport] = [
-        ParameterExport(name='note', binding=Target(name='renderer', parameter='note')),
-        ParameterExport(
-            name='velocity', binding=Target(name='renderer', parameter='velocity')
-        ),
-        ParameterExport(
-            name='breath', binding=Target(name='renderer', parameter='breath')
-        ),
-        ParameterExport(
-            name='pitch_bend',
-            binding=Target(name='renderer', parameter='pitch_bend'),
-        ),
-    ]
+            ParameterExport(
+                name='velocity', binding=Target(name='renderer', parameter='velocity')
+            ),
+            ParameterExport(
+                name='breath', binding=Target(name='renderer', parameter='breath')
+            ),
+            ParameterExport(
+                name='pitch_bend',
+                binding=Target(name='renderer', parameter='pitch_bend'),
+            ),
+        ]
+    )
     body: light_animation.Animation = light_animation.Animation(
         operation=light_animation.Fill(values=[0.0, 0.0, 0.0]),
         renderer_parameters=[
