@@ -6,6 +6,7 @@ from typing import Protocol, cast
 
 import mido
 import numpy as np
+from middy.controls import normalize_pitch_bend
 from numpy.typing import NDArray
 from pydantic import BaseModel, ConfigDict, SkipValidation, model_validator
 
@@ -162,7 +163,7 @@ class RegionLightPatch(LightPatch[compositions.Segments, RegionLightPatchState])
     def pitch_bend(self, msg: mido.Message) -> None:
         if self.state is not None:
             pitch = int(msg.__getattribute__('pitch'))
-            self.state.pitch = pitch / (8192 if pitch < 0 else 8191)
+            self.state.pitch = normalize_pitch_bend(value=pitch)
 
     def render(self, device: animation.Device) -> NDArray[np.float32]:
         if (state := self.state) is None:

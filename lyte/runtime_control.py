@@ -4,6 +4,7 @@ from math import isfinite
 
 import mido
 import numpy as np
+from middy.controls import normalize_pitch_bend
 from numpy.typing import NDArray
 from pydantic import BaseModel
 from reccy.protocol import ipc
@@ -55,7 +56,7 @@ class MidiPerformance(BaseModel):
             return (self.breath or 0) / 127
         if source == 'pitch_bend':
             pitch = self.pitch or 0
-            return pitch / (8192 if pitch < 0 else 8191)
+            return normalize_pitch_bend(value=pitch)
         raise ValueError(f'unknown MIDI control source {source}')
 
 

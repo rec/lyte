@@ -5,6 +5,13 @@ import pytest
 from lyte import animation, runtime_control
 
 
+@pytest.mark.parametrize(('pitch', 'expected'), [(-8192, -1.0), (0, 0.0), (8191, 1.0)])
+def test_pitch_bend_reaches_both_limits(pitch: int, expected: float) -> None:
+    performance = runtime_control.MidiPerformance(note=60)
+    performance.receive(mido.Message('pitchwheel', pitch=pitch))
+    assert performance.value('pitch_bend') == expected
+
+
 @pytest.mark.parametrize(
     'message',
     [
