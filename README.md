@@ -6,9 +6,20 @@ pixel outputs while driving DMX fixtures. uFor score libraries own light
 layouts, animation settings, composition, and scalar controls. lyte provides
 NumPy effect rendering, MIDI control, local rehearsal, and installation playback.
 
-Pixel animations render C-contiguous `numpy.float32` RGB frames. Conversion to
-Twinkly's byte format happens at the output boundary. DMX instruments use typed
-channel categories and render independent 512-slot universe frames.
+## Setup
+
+From the checkout, use Git and uv with Python 3.13 or newer. Configure GitHub
+SSH access first so uv can fetch `git@github.com:rec/tinkly.git`.
+
+```sh
+uv sync --frozen --no-editable
+source .venv/bin/activate
+lyte --help
+```
+
+In Windows PowerShell, activate with `.\.venv\Scripts\Activate.ps1`.
+Run the examples from the checkout root. Choose new filenames for HTML previews,
+layout exports and movies. Existing files are never replaced.
 
 ## Twinkly Commands
 
@@ -27,7 +38,7 @@ Override exported scalar controls as name/value pairs, for example
 Generate a hardware-free preview from the same score:
 
 ```sh
-lyte preview examples:/composition.toml --output preview.html --library-config examples/library.toml
+lyte preview examples:/composition.toml --output first-preview.html --library-config examples/library.toml
 ```
 
 Render browser- and desktop-playable MP4 files from selected scores, or omit
@@ -36,7 +47,7 @@ the selectors to render every animation score in the library:
 ```sh
 lyte render examples:/composition.toml examples:/aurora.toml \
   --library-config examples/library.toml --output movies
-lyte render --library-config examples/library.toml --output movies
+lyte render --library-config examples/library.toml --output all-movies
 ```
 
 `lyte render` lays out LEDs in a grid. `--diameter`, `--padding`, `--shape`,
@@ -106,11 +117,6 @@ lyte validate wearable:/prism_limbs.toml \
 lyte installation run patches/wearable-installation.toml
 ```
 
-The uFor adapter preserves the legacy algorithms and guessed physical map. The
-wearable hardware is not currently available, so this path has automated
-rendering coverage but still requires a physical mapping and MIDI check before
-performance use.
-
 ## Installations
 
 `lyte installation` discovers named Twinkly strings, connects configured WLED
@@ -118,9 +124,8 @@ targets, and sends DMX through an Art-Net gateway. It starts selectable bound
 uFor animations in the foreground or as the normal `lyte` per-user service:
 
 ```sh
-cp examples/installation.toml installation.toml
-lyte installation run installation.toml --duration 10
-lyte installation install installation.toml
+lyte installation run examples/installation.toml --duration 10
+lyte installation install examples/installation.toml
 lyte installation status
 ```
 
@@ -164,8 +169,4 @@ to hardware or running an installation. For installation-specific software
 checks, use `lyte rehearse` with simulated Twinkly LED counts. See
 `doc/guide.md` for mixed pixel and DMX configuration.
 
-## Documentation
-
-- `doc/guide.md` explains the current system, its commands, output boundaries,
-  and hardware validation limits.
-- `doc/handover.md` records the current handover state.
+See the [user guide](doc/guide.md) for rehearsal, authoring and hardware checks.

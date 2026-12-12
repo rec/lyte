@@ -2,15 +2,18 @@ from __future__ import annotations
 
 import threading
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import numpy as np
 from tinkly import client
 from tinkly.client import TWINKLY_API_PREFIX, TwinklyClient, TwinklyResponse
+from tinkly.discovery import DiscoveredDevice
 
+from lyte import animation
 from lyte.animations.colors import solid_rgb_frame
 from lyte.retry import RetryConfig
 from lyte.twinkly import realtime, session
+from lyte.twinkly.track import TwinklyTrack
 
 
 class SessionTests(unittest.TestCase):
@@ -105,7 +108,10 @@ class RealtimeTransportTests(unittest.TestCase):
         client = TwinklyClient(host='192.168.1.2', mac='old')
 
         with (
-            patch('lyte.twinkly.realtime.discover_host', return_value='192.168.1.23'),
+            patch(
+                'lyte.twinkly.realtime.discover',
+                return_value=[DiscoveredDevice('192.168.1.23', 'lights')],
+            ),
             patch('lyte.twinkly.realtime.read_led_count', return_value=3),
             patch('lyte.twinkly.realtime.prepare_device', return_value=True),
         ):
@@ -125,14 +131,17 @@ class RealtimeTransportTests(unittest.TestCase):
         client = TwinklyClient(host='192.168.1.2')
         macs = iter(['other', 'expected'])
 
-        def read_led_count(*args: object) -> int:
-            client.mac = next(macs)
+        def read_led_count(candidate: TwinklyClient, *args: object) -> int:
+            candidate.mac = next(macs)
             return 3
 
         with (
             patch(
-                'lyte.twinkly.realtime.discover_host',
-                side_effect=['192.168.1.3', '192.168.1.4'],
+                'lyte.twinkly.realtime.discover',
+                return_value=[
+                    DiscoveredDevice('192.168.1.3', 'B'),
+                    DiscoveredDevice('192.168.1.4', 'A'),
+                ],
             ),
             patch('lyte.twinkly.realtime.read_led_count', read_led_count),
             patch('lyte.twinkly.realtime.prepare_device', return_value=True) as prepare,
@@ -159,8 +168,8 @@ class RealtimeTransportTests(unittest.TestCase):
 
         with (
             patch(
-                'lyte.twinkly.realtime.discover_host',
-                side_effect=['192.168.1.3'],
+                'lyte.twinkly.realtime.discover',
+                return_value=[DiscoveredDevice('192.168.1.3', 'lights')],
             ),
             patch('lyte.twinkly.realtime.read_led_count', return_value=100),
             patch('lyte.twinkly.realtime.prepare_device', return_value=True),
@@ -178,6 +187,76 @@ class RealtimeTransportTests(unittest.TestCase):
         log_warning.assert_called_once_with(
             '[warn] 192.168.1.3: expected 250 LEDs, found 100; scaling output.'
         )
+
+    def test_rejected_device_does_not_replace_shutdown_target(self) -> None:
+        original = TwinklyClient(host='192.0.2.1', mac='A')
+        with patch.object(
+            session, 'read_gestalt', return_value={'mac': 'B', 'number_of_led': 3}
+        ):
+            assert (
+                realtime.recover_streaming_device(
+                    original,
+                    RetryConfig(attempts=1, delay=0, backoff=1),
+                    '192.0.2.2',
+                    None,
+                    3,
+                    'A',
+                )
+                is None
+            )
+        assert (original.host, original.mac) == ('192.0.2.1', 'A')
+
+    def test_pending_recovery_does_not_hold_up_frame_delivery(self) -> None:
+        entered = threading.Event()
+        release = threading.Event()
+
+        def wait_for_device(*args: object) -> None:
+            entered.set()
+            assert release.wait(5)
+
+        track = TwinklyTrack(
+            client=TwinklyClient(host='lights'),
+            host='lights',
+            configured_host=None,
+            discovery_timeout=None,
+            device=animation.Device(led_count=1),
+            retry=RetryConfig(attempts=1, delay=0, backoff=1),
+        )
+        frame = np.zeros((1, 3), dtype=np.uint8)
+        with patch.object(
+            realtime, 'recover_streaming_device', side_effect=wait_for_device
+        ) as recover:
+            try:
+                assert not track.send_frame('demo', frame, Mock())
+                assert entered.wait(1)
+                assert not release.is_set()
+                assert not track.send_frame('demo', frame, Mock())
+                recover.assert_called_once()
+            finally:
+                release.set()
+                track.close()
+
+    def test_wrong_startup_mac_never_switches_modes(self) -> None:
+        track = TwinklyTrack(
+            client=TwinklyClient(host='lights'),
+            host='lights',
+            configured_host=None,
+            expected_mac='A',
+            discovery_timeout=None,
+            device=animation.Device(led_count=1),
+            retry=RetryConfig(attempts=1, delay=0, backoff=1),
+        )
+        with (
+            patch.object(
+                session, 'read_gestalt', return_value={'mac': 'B', 'number_of_led': 1}
+            ),
+            patch.object(realtime, 'prepare_device') as prepare,
+            patch.object(realtime, 'turn_off_streaming_device') as blackout,
+        ):
+            assert not track.prepare()
+            track.close()
+            prepare.assert_not_called()
+            blackout.assert_not_called()
 
     def test_recovery_stops_when_requested(self) -> None:
         stop_event = threading.Event()

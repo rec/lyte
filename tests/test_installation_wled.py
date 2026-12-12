@@ -139,11 +139,11 @@ def test_mixed_outputs_continue_after_wled_failure_and_share_controls(
                 Event(),
             )
         if clock.now == 1:
-            recovered.append(right.status.model_copy())
+            recovered.append(service.status_snapshot().strings['right'])
             service.rpc_response(rpc.Request(command='blackout'), Event())
 
     monkeypatch.setattr(installation.time, 'monotonic', lambda: clock.now)
-    monkeypatch.setattr(installation.time, 'sleep', advance)
+    monkeypatch.setattr(service._stop_requested, 'wait', advance)
     for method in ['start', 'close', 'publish_status']:
         monkeypatch.setattr(installation.InstallationService, method, lambda self: None)
     monkeypatch.setattr(
@@ -157,6 +157,8 @@ def test_mixed_outputs_continue_after_wled_failure_and_share_controls(
     assert datagrams[1][10:] == bytes(9)  # Operator blackout.
     assert datagrams[2][10:] == bytes(9)  # Final best-effort blackout.
     assert recovered[0].state == 'sending (unconfirmed)'
+    assert recovered[0].frame_count == 1
+    assert service.status_snapshot().strings['right'].frame_count == 2
     assert recovered[0].failure_count == 1
     assert recovered[0].last_error is None
     assert service.status_snapshot().delivery.output_failures == 1

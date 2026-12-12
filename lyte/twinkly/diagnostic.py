@@ -175,14 +175,8 @@ def run_diagnostic(config: DiagnosticConfig) -> int:
     if session.authenticate_device(
         client, retry, session.twinkly_request_label('POST', 'login', host)
     ):
-        off_succeeded = True
-        try:
-            for report in authenticated_reports(client, retry):
-                report_endpoint(report)
-        finally:
-            off_succeeded = session.turn_off_with_retry(client, retry, host)
-        if not off_succeeded:
-            return 1
+        for report in authenticated_reports(client, retry):
+            report_endpoint(report)
     else:
         LOGGER.error('[diagnostic] Authenticated endpoint probes skipped.')
         return 1

@@ -24,22 +24,9 @@ soundtrack. Audio-backed scores run to audio EOF, overriding `--duration`.
 The editor disables looping for these previews; you can turn it on explicitly.
 Standalone HTML holds its final frame. Movies end at the audio duration.
 
-Analysis starts at sample zero. At root score tick `k`, the analyzer receives
-samples from `floor(k * sample_rate / fps)` to
-`floor((k + 1) * sample_rate / fps)`, with the end excluded. Channels are averaged
-to mono. The last window is zero-padded; there is no extra tail or silent loop.
-All audio-reactive parts receive the root timeline's observation, including
-parts activated by later cues. Frame boundaries use the exact rational score
-rate. Analysis is repeated from its initial state for each preview or export.
-WAV data is read a window at a time; analyzed features are retained in memory.
-HTML and editor previews retain their 10000-frame/32 MiB frame-data limits.
-
-uFor declares normalized audio features and spectrum effect settings. Scores
-contain no audio path or device I/O; select the WAV again when reopening a
-score. The existing built-in reactive demonstrations still use synthetic inputs.
-This milestone makes spectrum scores editable and exportable; other reactive
-effects and live audio input remain future work. Physical playback rejects
-audio-driven scores before opening devices.
+In a mixed movie batch, pass `--audio` once. Only scores requiring audio use
+the WAV. Other scores use `--duration`. Select the file again when you reopen
+a score. Live device playback does not support audio-driven scores.
 
 ## Start Here
 
@@ -150,12 +137,16 @@ background; HTML uses `--background '#rrggbb'`. Movie grid layout, diameter,
 and padding retain their existing meanings.
 Movie export rejects colliding filenames and existing destinations before
 starting the batch. Use a fresh output directory to retain previous exports.
-Failed exports discard their temporary movies; final filenames appear only
-after encoding succeeds. A movie is limited to 250000 frames, a 64 MiB image
+Final filenames appear after all selected movies finish encoding.
+Allow disk space for the whole batch. HTML and layout exports also require
+unused filenames. A movie is limited to 250000 frames, a 64 MiB image
 frame, and a 1024-pixel light diameter. Encoder writes and finalization each
 have a 30-second stall timeout; long successful exports can take longer.
 
 ## Frames and Rendering
+
+If an effect exceeds 4,096 active or newly generated events or 4,096
+automaton generations in one tick, reduce its speed or event rate.
 
 `lyte benchmark aurora --library-config examples/library.toml --duration 10`
 reports score rendering time as JSON: frame count, declared rate, light count,
@@ -198,9 +189,14 @@ layout count.
 `lyte animate` discovers one Twinkly device when no host is supplied. Playback
 authenticates, enters realtime mode, sends UDP frames, probes HTTP health, and
 uses bounded recovery after delivery or health failures. Recovery verifies the
-device MAC address and refreshes its LED count. Shutdown requests a blackout.
+original MAC when available and refreshes the LED count. Without a MAC,
+retries stay at the original address. Other installation outputs keep
+playing during recovery. Shutdown requests a blackout.
 
-`lyte diagnostic` is read-only device inspection. The other device commands
+`lyte diagnostic` inspects the device without changing its mode.
+`lyte diagnostic --realtime` interrupts playback, flashes test colors and
+leaves the device in realtime mode without restoring the previous mode.
+The other device commands
 inspect or change Twinkly brightness, colour, mode, effects, layout, timer,
 media, network, and input settings.
 These device commands do not turn the lights off after completing their action.
@@ -270,8 +266,10 @@ Record a rehearsal from its start with `--record-input performance.jsonl`.
 Capture includes synthetic MIDI and accepted operator commands, including fades,
 master level, tests, and blackout. Stop the rehearsal server normally to seal the
 recording. Existing files are never overwritten. A recording failure stops capture
-and is shown in the browser while playback continues; recordings with missing or
-damaged data are rejected.
+and is shown in the browser while playback continues; replay stops on a malformed delivery, a backwards
+timestamp, a missing end marker or trailing data. Removing an entire
+intermediate delivery can go undetected. Restart replay after correcting
+an error.
 
 Replay offline with:
 
@@ -291,16 +289,17 @@ packets or make physical playback available.
 
 For live capture, use `lyte installation run examples/installation.toml
 --record-input performance.jsonl`. The option applies to `run`, not service
-installation. Capture starts with the installation, including MIDI and operator
-commands received during output startup. The normal MIDI/selection/render paths
+installation. Capture includes inputs consumed at a delivery.
+Commands still waiting for a delivery when playback stops are omitted.
+More than 4,096 inputs between deliveries disables capture. The normal MIDI/selection/render paths
 are shared with rehearsal. Existing destinations or failures opening, serializing,
 writing, flushing, or closing the journal disable recording, not lighting. The
 error remains visible in installation status and the operator panel; failed
 capture stops buffering and does not retry disk writes. Use a fresh path for the
 next run. Status-file write failures likewise leave playback and in-memory RPC
 status available. Recoverable frame-render errors keep the loop running and leave
-the previous physical frame displayed until rendering recovers or another
-animation is selected. Explicit stop and interruption still stop playback.
+the previous physical frame displayed while the affected animation restarts
+from its first tick. Select another animation if the error persists. Explicit stop and interruption still stop playback.
 
 An installation drives Twinkly and WLED strings and switches named uFor
 animations at frame boundaries. Both transports share selection, fades, master
@@ -481,10 +480,11 @@ source edits as downloaded.
 The editor shows each selected score's library path and source type. **Undo**
 and **Redo** restore recent accepted document edits across the session, including
 referenced scores and comments. **Session edits** lists documents that differ
-from their original text. History retains up to 100 edits or 32 MiB of TOML text,
-whichever is reached first, while always retaining the latest edit. A new
-accepted edit clears redo; preview playback and parameter sliders do not enter
-document history.
+from their original text. History retains up to 100 edits and 32 MiB of
+UTF-8 TOML, counting both versions of each edit. An edit too large to undo
+is rejected. New edits clear redo. Preview playback and sliders leave
+history unchanged. If a score changes after you review its structure,
+review the updated diff before applying.
 
 Direct TOML animation scores can replace a selected operation with one of the
 offered score-aware templates and download the edited source. lyte validates
@@ -579,7 +579,7 @@ pixels and fixtures.** Rehearsal and the panel show this distinction. This first
 fixture milestone does not implement fixture fading or intensity scaling.
 
 ```sh
-# No network, MIDI port, or service is opened by rehearsal.
+# Rehearsal opens a local browser connection without sending device traffic.
 lyte rehearse examples/installation-laser.toml
 ```
 
@@ -635,26 +635,5 @@ recordings include profile fingerprints and replay reports changed profiles.
 Art-Net sends have no delivery acknowledgement. Status distinguishes successful
 local sends from confirmed device health. Send failures leave pixels and other
 universes running and the next delivery tries again without replaying old frames.
-Shutdown sends the fixture-specific blackout frame rather than calling the
-low-level all-zero universe helper. The receiving node's timeout behaviour and
-physical blackout still need device testing; no fixture was activated during
-implementation.
-
-The existing `lyte.dmx` encoder and `lyte.artnet.ArtNetDriver` remain the shared
-encoding and transport primitives. Portable profile declarations stay in uFor;
-installation patching, control evaluation and transport stay in lyte.
-
-## What the Tests Establish
-
-The test suite covers score preparation and diagnostics, renderer behavior,
-composition and state ownership, parameter updates, wiring, previews, reactive
-processing, Twinkly recovery, installation selection and output expressions,
-MIDI mapping, WLED snapshots and DDP packet bytes, plus DMX and Art-Net
-encoding. It cannot establish the physical checks listed above.
-
-Run the suite with `uv run pytest -q`. It uses one pytest-xdist worker per
-available CPU. Use `uv run pytest -q -n 0` to reproduce a failure serially.
-The ordinary CLI-help assertion reads its checked-in fixture and runs in
-parallel. Regenerating that fixture writes source-controlled data, so always run
-it serially with `uv run pytest tests/test_cli_help.py -q -n 0 --force-regen`,
-then review the resulting diff before committing it.
+Shutdown sends the fixture-specific blackout frame. Check the receiving
+node's timeout and verify physical blackout before the show.

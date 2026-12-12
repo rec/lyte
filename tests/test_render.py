@@ -110,6 +110,14 @@ def test_parse_color_rejects_unknown_value() -> None:
         render.parse_color('chartreuse')
 
 
+def stage_movie(
+    selector: str, config: render.RenderConfig, ffmpeg: str, library: object
+) -> Path:
+    movie = config.output / f'{selector}.mp4'
+    movie.write_bytes(b'movie')
+    return movie
+
+
 def test_run_render_uses_explicit_selectors(tmp_path: Path) -> None:
     config = render.RenderConfig(selectors=['one', 'two'], output=tmp_path, duration=1)
     library = Mock()
@@ -118,7 +126,9 @@ def test_run_render_uses_explicit_selectors(tmp_path: Path) -> None:
         patch.object(render.shutil, 'which', return_value='/opt/homebrew/bin/ffmpeg'),
         patch.object(render.library_files, 'read_library', return_value=library),
         patch.object(render.show, 'log_diagnostics'),
-        patch.object(render, 'render_animation') as render_animation,
+        patch.object(
+            render, 'render_animation', side_effect=stage_movie
+        ) as render_animation,
     ):
         assert render.run_render(config) == 0
 
@@ -135,7 +145,9 @@ def test_run_render_uses_all_library_animations(tmp_path: Path) -> None:
         patch.object(render.library_files, 'read_library', return_value=library),
         patch.object(render.show, 'log_diagnostics'),
         patch.object(render, 'list_animation_selectors', return_value=['one', 'two']),
-        patch.object(render, 'render_animation') as render_animation,
+        patch.object(
+            render, 'render_animation', side_effect=stage_movie
+        ) as render_animation,
     ):
         assert render.run_render(config) == 0
 
@@ -188,7 +200,7 @@ def test_existing_export_stops_the_entire_batch(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    'failure', ['render', 'write', 'close', 'exit', 'publish', None]
+    'failure', ['render', 'write', 'stall', 'close', 'exit', 'publish', None]
 )
 def test_export_reaps_encoder_and_publishes_only_successful_movies(
     tmp_path: Path, failure: str | None
@@ -219,6 +231,8 @@ def test_export_reaps_encoder_and_publishes_only_successful_movies(
             return_value=np.zeros((2, 2, 3), dtype=np.uint8),
         ) as frame,
     ):
+        if failure == 'stall':
+            write.side_effect = TimeoutError
         if failure == 'write':
             write.side_effect = BrokenPipeError('write failed')
         if failure == 'render':
@@ -233,7 +247,7 @@ def test_export_reaps_encoder_and_publishes_only_successful_movies(
             ):
                 render.render_animation('aurora', config, 'ffmpeg', library)
     process.wait.assert_called_once()
-    if failure in {'render', 'write', 'close'}:
+    if failure in {'render', 'write', 'stall', 'close'}:
         process.kill.assert_called_once()
     if failure == 'publish':
         assert (tmp_path / 'aurora.mp4').read_bytes() == b'previous movie'
@@ -266,17 +280,3 @@ def test_export_kills_encoder_that_never_finishes(tmp_path: Path) -> None:
     process.kill.assert_called_once()
     assert process.wait.call_count == 2
     assert not (tmp_path / 'aurora.mp4').exists()
-
-
-def test_encoder_write_times_out_when_pipe_stops_accepting_frames() -> None:
-    stream = Mock()
-    stream.fileno.return_value = 7
-
-    with (
-        patch.object(render.os, 'set_blocking') as set_blocking,
-        patch.object(render.select, 'select', return_value=([], [], [])),
-        pytest.raises(render.RenderError, match='stopped reading'),
-    ):
-        render.write_encoder_frame(stream, b'frame', timeout=0.1)
-
-    set_blocking.assert_called_once_with(7, False)

@@ -31,13 +31,13 @@ class Pulse(effects.Pulse, Animation[PulseState]):
 
     def render(self, device: Device, state: PulseState) -> NDArray[np.float32]:
         frame = np.zeros((device.led_count, 3), dtype=np.float32)
-        if state.speed == 0 and state.random.randrange(0, 100) <= self.chance:
+        if state.speed == 0 and state.random.randrange(0, 100) < self.chance:
             color = state.random.choice(self.colors)
             state.color = color[0], color[1], color[2]
             state.speed = state.random.randrange(self.min_speed, self.max_speed)
             state.position = 0
         if state.speed > 0 and state.color is not None:
-            fade = 256 // state.tail
+            fade = 256 / state.tail
             for i in range(state.tail):
                 scaled = scale_color(state.color, max(0, 255 - fade * i))
                 float_scaled = float_color_from_rgb(scaled)

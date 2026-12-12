@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import io
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import numpy as np
 from numpy import testing as npt
@@ -10,14 +10,29 @@ from numpy.typing import NDArray
 from tinkly.client import TwinklyClient
 from tinkly.discovery import DiscoveredDevice
 
-from lyte import animation, diagnostic_frames, fps_test
+from lyte import animation, diagnostic_frames, output_diagnostics, terminal
 from lyte.retry import RetryConfig
 from lyte.twinkly import realtime
 
 
 class FpsTestTests(unittest.TestCase):
+    def test_windows_console_polls_and_reads_arrow_keys(self) -> None:
+        console = Mock()
+        console.kbhit.side_effect = [False, True, True]
+        console.getwch.side_effect = ['\xe0', 'H', 'q']
+        with (
+            patch.object(terminal.sys, 'platform', 'win32'),
+            patch.dict('sys.modules', {'msvcrt': console}),
+            terminal.key_input(io.StringIO(), polling=True) as read,
+        ):
+            assert read() is None
+            assert read() == terminal.UP_KEY
+            assert read() == 'q'
+
     def test_fps_values_include_120_hz(self) -> None:
-        self.assertEqual(fps_test.FPS_VALUES, (30.0, 60.0, 120.0, 240, 480, 960, 1920))
+        self.assertEqual(
+            output_diagnostics.FPS_VALUES, (30.0, 60.0, 120.0, 240, 480, 960, 1920)
+        )
 
     def test_gradient_frame_blends_between_endpoint_colors(self) -> None:
         npt.assert_array_equal(
@@ -45,7 +60,7 @@ class FpsTestTests(unittest.TestCase):
             patch('sys.stdout', new_callable=io.StringIO),
             patch('sys.stderr', new_callable=io.StringIO),
         ):
-            host = fps_test.realtime.discover_host(None)
+            host = output_diagnostics.realtime.discover_host(None)
 
         self.assertEqual(host, '192.168.1.23')
 
@@ -56,20 +71,27 @@ class FpsTestTests(unittest.TestCase):
             patch('sys.stdout', new_callable=io.StringIO),
             patch('sys.stderr', new_callable=io.StringIO),
         ):
-            host = fps_test.realtime.discover_host(1.0)
+            host = output_diagnostics.realtime.discover_host(1.0)
 
         self.assertIsNone(host)
 
     def test_verify_lists_demos_before_running_them(self) -> None:
         with (
-            patch('lyte.fps_test.realtime.discover_host', return_value='192.168.1.23'),
-            patch('lyte.fps_test.realtime.read_led_count', return_value=2),
-            patch('lyte.fps_test.realtime.prepare_device', return_value=True),
-            patch('lyte.fps_test.run_fast_verify', return_value=()),
-            patch('lyte.fps_test.realtime.turn_off_device', return_value=True),
-            patch('lyte.fps_test.LOGGER.info') as log_info,
+            patch(
+                'lyte.output_diagnostics.realtime.discover_host',
+                return_value='192.168.1.23',
+            ),
+            patch('lyte.output_diagnostics.realtime.read_led_count', return_value=2),
+            patch('lyte.output_diagnostics.realtime.prepare_device', return_value=True),
+            patch('lyte.output_diagnostics.run_fast_verify', return_value=()),
+            patch(
+                'lyte.output_diagnostics.realtime.turn_off_device', return_value=True
+            ),
+            patch('lyte.output_diagnostics.LOGGER.info') as log_info,
         ):
-            result = fps_test.run_verify_test(fps_test.VerifyConfig())
+            result = output_diagnostics.run_verify_test(
+                output_diagnostics.VerifyConfig()
+            )
 
         self.assertEqual(result, 0)
         self.assertIn(
@@ -87,14 +109,14 @@ class FpsTestTests(unittest.TestCase):
             raise KeyboardInterrupt
 
         with (
-            patch('lyte.fps_test.realtime.read_led_count', return_value=2),
-            patch('lyte.fps_test.realtime.prepare_device', interrupt_setup),
+            patch('lyte.output_diagnostics.realtime.read_led_count', return_value=2),
+            patch('lyte.output_diagnostics.realtime.prepare_device', interrupt_setup),
             patch(
-                'lyte.fps_test.realtime.turn_off_device', return_value=True
+                'lyte.output_diagnostics.realtime.turn_off_device', return_value=True
             ) as turn_off,
             patch('sys.stdout', new_callable=io.StringIO),
         ):
-            result = fps_test.run_realtime_command(
+            result = output_diagnostics.run_realtime_command(
                 '192.168.1.23',
                 5.0,
                 None,
@@ -144,30 +166,49 @@ class FpsTestTests(unittest.TestCase):
         )
 
     def test_adjust_black_floor_level_changes_one_channel(self) -> None:
-        self.assertEqual(fps_test.adjust_black_floor_level((0, 0, 0), 'r'), (1, 0, 0))
-        self.assertEqual(fps_test.adjust_black_floor_level((0, 0, 0), 'g'), (0, 1, 0))
-        self.assertEqual(fps_test.adjust_black_floor_level((0, 0, 0), 'b'), (0, 0, 1))
-        self.assertEqual(fps_test.adjust_black_floor_level((1, 1, 1), 'R'), (0, 1, 1))
-        self.assertEqual(fps_test.adjust_black_floor_level((1, 1, 1), 'G'), (1, 0, 1))
-        self.assertEqual(fps_test.adjust_black_floor_level((1, 1, 1), 'B'), (1, 1, 0))
-        self.assertEqual(fps_test.adjust_black_floor_level((0, 0, 0), 'R'), (0, 0, 0))
         self.assertEqual(
-            fps_test.adjust_black_floor_level((255, 255, 255), 'r'), (255, 255, 255)
+            output_diagnostics.adjust_black_floor_level((0, 0, 0), 'r'), (1, 0, 0)
         )
         self.assertEqual(
-            fps_test.adjust_black_floor_level((1, 2, 3), fps_test.UP_KEY), (2, 3, 4)
+            output_diagnostics.adjust_black_floor_level((0, 0, 0), 'g'), (0, 1, 0)
         )
         self.assertEqual(
-            fps_test.adjust_black_floor_level((1, 2, 3), fps_test.DOWN_KEY), (0, 1, 2)
+            output_diagnostics.adjust_black_floor_level((0, 0, 0), 'b'), (0, 0, 1)
         )
         self.assertEqual(
-            fps_test.adjust_black_floor_level((255, 255, 255), fps_test.UP_KEY),
+            output_diagnostics.adjust_black_floor_level((1, 1, 1), 'R'), (0, 1, 1)
+        )
+        self.assertEqual(
+            output_diagnostics.adjust_black_floor_level((1, 1, 1), 'G'), (1, 0, 1)
+        )
+        self.assertEqual(
+            output_diagnostics.adjust_black_floor_level((1, 1, 1), 'B'), (1, 1, 0)
+        )
+        self.assertEqual(
+            output_diagnostics.adjust_black_floor_level((0, 0, 0), 'R'), (0, 0, 0)
+        )
+        self.assertEqual(
+            output_diagnostics.adjust_black_floor_level((255, 255, 255), 'r'),
+            (255, 255, 255),
+        )
+        self.assertEqual(
+            output_diagnostics.adjust_black_floor_level((1, 2, 3), terminal.UP_KEY),
+            (2, 3, 4),
+        )
+        self.assertEqual(
+            output_diagnostics.adjust_black_floor_level((1, 2, 3), terminal.DOWN_KEY),
+            (0, 1, 2),
+        )
+        self.assertEqual(
+            output_diagnostics.adjust_black_floor_level(
+                (255, 255, 255), terminal.UP_KEY
+            ),
             (255, 255, 255),
         )
 
     def test_black_floor_keys_show_initial_black_and_each_valid_key(self) -> None:
         sent_frames = []
-        keys = iter(['r', 'g', 'b', 'R', 'x', 'B', fps_test.UP_KEY, fps_test.DOWN_KEY])
+        keys = iter(['r', 'g', 'b', 'R', 'x', 'B', terminal.UP_KEY, terminal.DOWN_KEY])
 
         def record_frame(
             client: TwinklyClient,
@@ -188,10 +229,10 @@ class FpsTestTests(unittest.TestCase):
                 raise KeyboardInterrupt from None
 
         with (
-            patch('lyte.fps_test.realtime.send_realtime_frame', record_frame),
+            patch('lyte.output_diagnostics.realtime.send_realtime_frame', record_frame),
             self.assertRaises(KeyboardInterrupt),
         ):
-            fps_test.run_black_floor_keys(
+            output_diagnostics.run_black_floor_keys(
                 TwinklyClient(host='192.168.1.23'),
                 RetryConfig(attempts=1, delay=0, backoff=1),
                 '192.168.1.23',
@@ -214,19 +255,31 @@ class FpsTestTests(unittest.TestCase):
         )
 
     def test_read_single_key_uses_unbuffered_file_descriptor(self) -> None:
-        with patch('lyte.fps_test.os.read', return_value=b'r') as read:
-            key = fps_test.read_single_key(7)
+        with patch('lyte.terminal.os.read', return_value=b'r') as read:
+            key = terminal.read_key(7)
 
         self.assertEqual(key, 'r')
         read.assert_called_once_with(7, 1)
 
     def test_read_single_key_reads_arrow_escape_sequence(self) -> None:
-        with patch('lyte.fps_test.os.read', side_effect=[b'\x1b', b'[A']) as read:
-            key = fps_test.read_single_key(7)
+        with (
+            patch('lyte.terminal.os.read', side_effect=[b'\x1b', b'[', b'A']) as read,
+            patch('lyte.terminal.select.select', return_value=([7], [], [])),
+        ):
+            key = terminal.read_key(7)
 
-        self.assertEqual(key, fps_test.UP_KEY)
+        self.assertEqual(key, terminal.UP_KEY)
         self.assertEqual(read.call_args_list[0].args, (7, 1))
         self.assertEqual(read.call_args_list[1].args, (7, 2))
+
+    def test_lone_escape_and_closed_console_do_not_block(self) -> None:
+        with (
+            patch('lyte.terminal.os.read', side_effect=[b'\x1b', b'']),
+            patch('lyte.terminal.select.select', return_value=([], [], [])),
+        ):
+            assert terminal.read_key(7) == '\x1b'
+            with self.assertRaises(EOFError):
+                terminal.read_key(7)
 
     def test_temporal_dither_comparison_runs_direct_then_dithered(self) -> None:
         device = animation.Device(led_count=2)
@@ -241,9 +294,9 @@ class FpsTestTests(unittest.TestCase):
             duration: float,
             phase: str,
             frame_at: object,
-        ) -> fps_test.FadeReport:
+        ) -> output_diagnostics.FadeReport:
             phases.append((phase, fps, duration))
-            return fps_test.FadeReport(
+            return output_diagnostics.FadeReport(
                 fps=fps,
                 phase=phase,
                 total_frames=1,
@@ -255,10 +308,10 @@ class FpsTestTests(unittest.TestCase):
             )
 
         with (
-            patch('lyte.fps_test.stream_frames', record_fade),
-            patch('lyte.fps_test.report_fades'),
+            patch('lyte.output_diagnostics.stream_frames', record_fade),
+            patch('lyte.output_diagnostics.report_fades'),
         ):
-            fps_test.run_temporal_dither_comparison(
+            output_diagnostics.run_temporal_dither_comparison(
                 TwinklyClient(host='192.168.1.23'),
                 RetryConfig(attempts=1, delay=0, backoff=1),
                 '192.168.1.23',
@@ -294,10 +347,10 @@ class FpsTestTests(unittest.TestCase):
         )
 
     def test_verify_answer_accepts_only_yes_and_no(self) -> None:
-        self.assertIs(fps_test.verify_answer('y'), True)
-        self.assertIs(fps_test.verify_answer('n'), False)
-        self.assertIsNone(fps_test.verify_answer('x'))
-        self.assertIsNone(fps_test.verify_answer(None))
+        self.assertIs(output_diagnostics.verify_answer('y'), True)
+        self.assertIs(output_diagnostics.verify_answer('n'), False)
+        self.assertIsNone(output_diagnostics.verify_answer('x'))
+        self.assertIsNone(output_diagnostics.verify_answer(None))
 
     def test_fast_verify_shows_black_demo_black_for_each_demo(self) -> None:
         device = animation.Device(led_count=2)
@@ -312,9 +365,9 @@ class FpsTestTests(unittest.TestCase):
             duration: float,
             phase: str,
             frame_at: object,
-        ) -> fps_test.FadeReport:
+        ) -> output_diagnostics.FadeReport:
             phases.append((phase, fps, duration))
-            return fps_test.FadeReport(
+            return output_diagnostics.FadeReport(
                 fps=fps,
                 phase=phase,
                 total_frames=1,
@@ -327,13 +380,16 @@ class FpsTestTests(unittest.TestCase):
 
         with (
             patch(
-                'lyte.fps_test.VERIFY_DEMOS',
-                (fps_test.VERIFY_DEMOS[0], fps_test.VERIFY_DEMOS[1]),
+                'lyte.output_diagnostics.VERIFY_DEMOS',
+                (
+                    output_diagnostics.VERIFY_DEMOS[0],
+                    output_diagnostics.VERIFY_DEMOS[1],
+                ),
             ),
-            patch('lyte.fps_test.stream_frames', record_frames),
-            patch('lyte.fps_test.report_fades'),
+            patch('lyte.output_diagnostics.stream_frames', record_frames),
+            patch('lyte.output_diagnostics.report_fades'),
         ):
-            results = fps_test.run_fast_verify(
+            results = output_diagnostics.run_fast_verify(
                 TwinklyClient(host='192.168.1.23'),
                 RetryConfig(attempts=1, delay=0, backoff=1),
                 '192.168.1.23',
@@ -354,21 +410,21 @@ class FpsTestTests(unittest.TestCase):
         self.assertEqual(
             results,
             (
-                fps_test.VerifyResult('primary-channels', None),
-                fps_test.VerifyResult('moving-gradient', None),
+                output_diagnostics.VerifyResult('primary-channels', None),
+                output_diagnostics.VerifyResult('moving-gradient', None),
             ),
         )
 
     def test_report_verify_results_lists_status_groups(self) -> None:
         with (
-            patch('lyte.fps_test.LOGGER.info') as log_info,
-            patch('lyte.fps_test.LOGGER.error') as log_error,
+            patch('lyte.output_diagnostics.LOGGER.info') as log_info,
+            patch('lyte.output_diagnostics.LOGGER.error') as log_error,
         ):
-            fps_test.report_verify_results(
+            output_diagnostics.report_verify_results(
                 (
-                    fps_test.VerifyResult('good', True),
-                    fps_test.VerifyResult('bad', False),
-                    fps_test.VerifyResult('shown', None),
+                    output_diagnostics.VerifyResult('good', True),
+                    output_diagnostics.VerifyResult('bad', False),
+                    output_diagnostics.VerifyResult('shown', None),
                 )
             )
 
@@ -394,9 +450,9 @@ class FpsTestTests(unittest.TestCase):
             fps: float,
             duration: float,
             phase: str,
-        ) -> fps_test.FadeReport:
+        ) -> output_diagnostics.FadeReport:
             fades.append((first_frame.copy(), second_frame.copy(), fps, duration))
-            return fps_test.FadeReport(
+            return output_diagnostics.FadeReport(
                 fps=fps,
                 phase=phase,
                 total_frames=1,
@@ -408,11 +464,11 @@ class FpsTestTests(unittest.TestCase):
             )
 
         with (
-            patch('lyte.fps_test.FPS_VALUES', (20.0,)),
-            patch('lyte.fps_test.stream_fade', record_fade),
-            patch('lyte.fps_test.report_fades'),
+            patch('lyte.output_diagnostics.FPS_VALUES', (20.0,)),
+            patch('lyte.output_diagnostics.stream_fade', record_fade),
+            patch('lyte.output_diagnostics.report_fades'),
         ):
-            fps_test.run_fades(
+            output_diagnostics.run_fades(
                 TwinklyClient(host='192.168.1.23'),
                 RetryConfig(attempts=1, delay=0, backoff=1),
                 '192.168.1.23',
@@ -434,14 +490,14 @@ class FpsTestTests(unittest.TestCase):
 
         with (
             patch(
-                'lyte.fps_test.realtime.send_realtime_frame',
+                'lyte.output_diagnostics.realtime.send_realtime_frame',
                 return_value=realtime.FrameSendResult(
                     status=realtime.FrameSendStatus.SENT, byte_count=3
                 ),
             ),
-            patch('lyte.fps_test.time.sleep'),
+            patch('lyte.output_diagnostics.time.sleep'),
         ):
-            report = fps_test.stream_fade(
+            report = output_diagnostics.stream_fade(
                 TwinklyClient(host='192.168.1.23'),
                 RetryConfig(attempts=1, delay=0, backoff=1),
                 '192.168.1.23',
@@ -460,12 +516,12 @@ class FpsTestTests(unittest.TestCase):
 
     def test_report_fades_reports_unexpected_events(self) -> None:
         with (
-            patch('lyte.fps_test.LOGGER.info') as log_info,
-            patch('lyte.fps_test.LOGGER.error') as log_error,
+            patch('lyte.output_diagnostics.LOGGER.info') as log_info,
+            patch('lyte.output_diagnostics.LOGGER.error') as log_error,
         ):
-            fps_test.report_fades(
+            output_diagnostics.report_fades(
                 (
-                    fps_test.FadeReport(
+                    output_diagnostics.FadeReport(
                         fps=120,
                         phase='test',
                         total_frames=10,

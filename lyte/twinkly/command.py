@@ -7,6 +7,7 @@ from pathlib import Path
 
 from tinkly.client import TwinklyClient
 
+from ..exports import publish_text
 from ..retry import RetryConfig
 from . import session
 from .diagnostic import DiagnosticConfig
@@ -59,4 +60,4 @@ def read_json_object(path: Path) -> dict[str, object]:
 
 
 def write_json_file(path: Path, data: dict[str, object]) -> None:
-    path.write_text(json.dumps(data, indent=2, sort_keys=True) + '\n')
+    publish_text(path, json.dumps(data, indent=2, sort_keys=True) + '\n')

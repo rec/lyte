@@ -11,7 +11,7 @@ from pydantic import BaseModel
 from reccy.runtime import logging
 from tinkly.client import TwinklyClient
 from tinkly.discovery import discover
-from tinkly.errors import ProtocolError
+from tinkly.errors import DiscoveryError, ProtocolError
 from tinkly.frame import send_frame
 
 from ..retry import RetryConfig
@@ -169,38 +169,46 @@ def recover_streaming_device(
     expected_mac: str | None = None,
     stop_event: threading.Event | None = None,
 ) -> tuple[str, int] | None:
-    while True:
+    if stop_event is not None and stop_event.is_set():
+        return None
+    deadline = time.monotonic() + RECOVERY_ATTEMPT_TIMEOUT
+    if configured_host:
+        hosts = [configured_host]
+    else:
+        timeout = min(discovery_timeout or DISCOVERY_ATTEMPT_TIMEOUT, 0.5)
+        try:
+            hosts = [d.ip_address for d in discover(timeout=timeout)]
+        except (OSError, DiscoveryError, UnicodeDecodeError) as error:
+            LOGGER.warning(f'[waiting] Twinkly discovery failed: {error}')
+            return None
+    for index, host in enumerate(hosts):
         if stop_event is not None and stop_event.is_set():
             return None
-        host = configured_host or discover_host(discovery_timeout, stop_event)
-        if host is None:
-            if stop_event is not None and stop_event.wait(retry.delay):
-                return None
-            if stop_event is None:
-                time.sleep(retry.delay)
+        now = time.monotonic()
+        if now >= deadline:
+            break
+        candidate = TwinklyClient(host=host, timeout=client.timeout)
+        probe_deadline = now + (deadline - now) / (len(hosts) - index)
+        led_count = read_led_count(
+            candidate, retry, None, host, probe_deadline, stop_event
+        )
+        if led_count is None:
             continue
-        client.host = host
-        client.mac = None
-        client.token = None
-        deadline = time.monotonic() + RECOVERY_ATTEMPT_TIMEOUT
-        led_count = read_led_count(client, retry, None, host, deadline, stop_event)
-        if led_count is not None:
-            if planned_led_count is not None and led_count != planned_led_count:
-                LOGGER.warning(
-                    f'[warn] {host}: expected {planned_led_count} LEDs, found '
-                    f'{led_count}; scaling output.'
-                )
-            if expected_mac is not None and client.mac != expected_mac:
-                LOGGER.error(
-                    f'[failed] {host} MAC changed: expected {expected_mac}, '
-                    f'found {client.mac}.'
-                )
-            elif prepare_device(client, retry, host, deadline, stop_event):
-                return host, led_count
-        if stop_event is not None and stop_event.wait(retry.delay):
-            return None
-        if stop_event is None:
-            time.sleep(retry.delay)
+        if expected_mac is not None and candidate.mac != expected_mac:
+            LOGGER.error(
+                f'[failed] {host} MAC changed: expected {expected_mac}, '
+                f'found {candidate.mac}.'
+            )
+            continue
+        if planned_led_count is not None and led_count != planned_led_count:
+            LOGGER.warning(
+                f'[warn] {host}: expected {planned_led_count} LEDs, found '
+                f'{led_count}; scaling output.'
+            )
+        if prepare_device(candidate, retry, host, deadline, stop_event):
+            client.host, client.mac, client.token = host, candidate.mac, candidate.token
+            return host, led_count
+    return None
 
 
 def turn_off_device(client: TwinklyClient, retry: RetryConfig, host: str) -> bool:
@@ -242,6 +250,13 @@ def turn_off_streaming_device(
     deadline: float | None = None,
 ) -> bool:
     LOGGER.debug('[step] Switching device to off mode')
+    if client.mac is not None:
+        info = session.read_gestalt(
+            client, retry, f'verify {host} before blackout', deadline
+        )
+        if info is None or info.get('mac') != client.mac:
+            LOGGER.error(f'[failed] Cannot verify {host} for blackout.')
+            return False
     response = session.set_off_mode_with_retry(
         client,
         retry,
@@ -302,9 +317,7 @@ def probe_streaming_device(
     deadline: float,
     stop_event: threading.Event | None = None,
 ) -> bool:
-    return (
-        session.read_gestalt(
-            client, retry, f'HTTP health probe for {host}', deadline, stop_event
-        )
-        is not None
+    data = session.read_gestalt(
+        client, retry, f'HTTP health probe for {host}', deadline, stop_event
     )
+    return data is not None and (client.mac is None or data.get('mac') == client.mac)

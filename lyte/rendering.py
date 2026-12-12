@@ -62,6 +62,7 @@ class PreparedAnimation:
         )
         self.states: dict[str, animation.State] = {}
         self.renderers: dict[str, animation.Animation | PythonAnimationScore] = {}
+        self._descriptions: dict[str, effects.Effect] = {}
         self._last_ticks: dict[str, int] = {}
         self._cache: dict[tuple[str, int], NDArray[np.float32]] = {}
         self.audio: AudioAnalysis | None = None
@@ -84,12 +85,20 @@ class PreparedAnimation:
     def requires_audio(self) -> bool:
         return any(isinstance(s, AudioState) for s in self.states.values())
 
-    def set_audio(self, path: Path, max_frames: int | None = None) -> None:
+    def set_audio(
+        self,
+        path: Path,
+        max_frames: int | None = None,
+        *,
+        first_frame_only: bool = False,
+    ) -> None:
         if self.tick:
             raise ValueError('attach audio before rendering begins')
         if not self.requires_audio:
             raise ValueError('this score does not require audio controls')
-        self.audio = AudioAnalysis(path, self.rate, max_frames)
+        self.audio = AudioAnalysis(
+            path, self.rate, max_frames, first_frame_only=first_frame_only
+        )
 
     def render(self) -> NDArray[np.float32]:
         if self.requires_audio:
@@ -101,7 +110,14 @@ class PreparedAnimation:
                 if isinstance(state, AudioState):
                     state.features = self.audio.frames[self.tick]
         started = perf_counter()
-        frame = self._render_part('root', self.output_name, self.tick)
+        try:
+            frame = self._render_part('root', self.output_name, self.tick)
+        except (OSError, RuntimeError, ValueError):
+            self._cache.clear()
+            self._last_ticks.clear()
+            self.tick = 0
+            self._prepare_parts()
+            raise
         self.tick += 1
         self._cache.clear()
         self.timing.record(perf_counter() - started)
@@ -115,6 +131,8 @@ class PreparedAnimation:
 
     def set_parameters(self, values: dict[str, float]) -> None:
         current = self.composition.parts['root'].parameters
+        if all(current.get(k) == v for k, v in values.items()):
+            return
         updated = Composition(
             self.composition.root,
             self.composition.scores,
@@ -174,6 +192,7 @@ class PreparedAnimation:
                 renderer: animation.Animation | PythonAnimationScore = custom
             elif isinstance(operation, effects.Effect):
                 renderer = build_effect(cast(effects.EffectValue, operation))
+                self._descriptions[path] = operation
             else:
                 continue
             output = score.outputs[0].stream
@@ -235,9 +254,12 @@ class PreparedAnimation:
                 raise RendererCapabilityError(
                     f'{path}: no renderer prepared for {description.effect!r}'
                 )
-            current = build_effect(description)
+            if self._descriptions[path] != description:
+                renderer = build_effect(description)
+                self.renderers[path] = renderer
+                self._descriptions[path] = description
             self._require_next_tick(path, tick)
-            frame = current.render(
+            frame = renderer.render(
                 animation.Device(led_count=len(stream.layout.lights)),
                 self.states[path],
             )
@@ -348,7 +370,7 @@ def compose_frame(
     return np.ascontiguousarray(frame, dtype=np.float32)
 
 
-def exact_tick(seconds: Fraction) -> int:
-    if seconds.denominator != 1:
-        raise ValueError(f'light time {seconds} is not an exact logical tick')
-    return seconds.numerator
+def exact_tick(ticks: Fraction) -> int:
+    if ticks.denominator != 1:
+        raise ValueError(f'{ticks} is not an exact logical tick')
+    return ticks.numerator

@@ -64,6 +64,10 @@ class HamiltonianCounter(BaseModel):
             raise ValueError(f'Unknown inverted channels: {"".join(sorted(unknown))}')
         return self
 
+    def advance(self, steps: int) -> None:
+        for _ in range(steps % self.n**3):
+            self._color = next_hamiltonian(self.n, *self._color)
+
     def next_color(self) -> RGB:
         ordered = tuple(self._color[i] for i in parse_order(self.order))
         scale = 256 / self.n
@@ -94,7 +98,7 @@ class Hamiltonian(effects.Hamiltonian, Animation[HamiltonianState]):
         )
         cache = [(0.0, 0.0, 0.0)] * (device.led_count + 1)
         if self.pre_fill:
-            cache = [to_float_rgb(counter.next_color()) for _ in cache]
+            cache = [float_byte_channels(counter.next_color()) for _ in cache]
         return HamiltonianState(counter=counter, cache=cache)
 
     def render(self, device: Device, state: HamiltonianState) -> NDArray[np.float32]:
@@ -114,6 +118,7 @@ class Hamiltonian(effects.Hamiltonian, Animation[HamiltonianState]):
             return
 
         if needed >= len(state.cache):
+            state.counter.advance(needed - len(state.cache))
             state.cache_offset += needed - len(state.cache)
             needed = len(state.cache)
             start = 0
@@ -122,7 +127,7 @@ class Hamiltonian(effects.Hamiltonian, Animation[HamiltonianState]):
             start = len(state.cache) - needed
 
         for i in range(needed):
-            state.cache[start + i] = to_float_rgb(state.counter.next_color())
+            state.cache[start + i] = float_byte_channels(state.counter.next_color())
         state.cache_offset += needed
 
 
@@ -150,7 +155,7 @@ def interpolate(left: FloatRGB, right: FloatRGB, fraction: float) -> FloatRGB:
     )
 
 
-def to_float_rgb(color: RGB) -> FloatRGB:
+def float_byte_channels(color: RGB) -> FloatRGB:
     return float(color[0]), float(color[1]), float(color[2])
 
 

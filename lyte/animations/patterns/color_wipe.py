@@ -30,12 +30,12 @@ class ColorWipe(effects.ColorWipe, Animation[ColorWipeState]):
 
     def render(self, device: Device, state: ColorWipeState) -> NDArray[np.float32]:
         end = validators.resolve_end(device.led_count, self.end)
-        if state.position == 0:
+        start = self.start + state.position
+        if state.position < self.step:
             state.frame_buffer[:] = 0
-        for i in range(self.step):
-            index = self.start + state.position - i
-            if self.start <= index <= end:
-                state.frame_buffer[index] = float_color_from_rgb(self.color)
+            start = self.start
+        stop = min(self.start + state.position + self.step, end + 1)
+        state.frame_buffer[start:stop] = float_color_from_rgb(self.color)
         state.position = validators.advance_position(
             self.start, end, state.position, self.step
         )

@@ -41,8 +41,11 @@ class CellularAutomaton(effects.CellularAutomaton, Animation[CellularAutomatonSt
         self, device: Device, state: CellularAutomatonState
     ) -> NDArray[np.float32]:
         dt = self.speed / state.fps
-        state.generation_credit += self.generation_rate * dt
-        while state.generation_credit >= 1:
+        count, remainder = numerical.tick_work(
+            state.generation_credit + self.generation_rate * dt
+        )
+        state.generation_credit = remainder
+        for _ in range(count):
             left = np.roll(state.cells, 1)
             right = np.roll(state.cells, -1)
             if self.boundary_mode == 'bounded':
@@ -56,6 +59,5 @@ class CellularAutomaton(effects.CellularAutomaton, Animation[CellularAutomatonSt
             state.cells = ((self.rule >> neighbourhood) & 1).astype(np.bool_)
             state.history *= math.exp(-self.history_decay / self.generation_rate)
             state.history[state.cells] = 1
-            state.generation_credit -= 1
         state.frame += 1
         return numerical.map_palette(state.history, self.palette)

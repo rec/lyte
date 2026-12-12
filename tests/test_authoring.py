@@ -15,7 +15,7 @@ from ufor import codec, effects, library_files, light_animation
 from ufor.interface import OutputSelection
 from ufor.preset import PresetScore
 
-from lyte import authoring
+from lyte import authoring, authoring_history
 from lyte.rendering import PreparedAnimation
 from lyte.spatial import SpatialView
 from tests.test_preview import preview_data
@@ -399,10 +399,10 @@ def test_history_restores_referenced_scores_and_clears_changed_markers(
     assert session.history_state()['changed'] == [aurora, limbs]
     assert '# retained comment' in first and '# retained comment' in second
 
-    session.undo()
+    session.history.undo()
     assert session.preview('example:/composition.toml', {}) == after_first
     assert session.history_state()['changed'] == [aurora]
-    session.undo()
+    session.history.undo()
     assert session.preview('example:/composition.toml', {}) == before
     assert session.documents[aurora] == original['aurora.toml']
     assert session.documents[limbs] == original['limbs.toml']
@@ -412,9 +412,9 @@ def test_history_restores_referenced_scores_and_clears_changed_markers(
         'changed': [],
         'revisions': {},
     }
-    session.redo()
+    session.history.redo()
     assert session.documents[aurora] == first
-    session.redo()
+    session.history.redo()
     assert session.documents[limbs] == second
     assert session.preview('example:/composition.toml', {}) == after_second
     assert not session.history_state()['can_redo']
@@ -423,12 +423,29 @@ def test_history_restores_referenced_scores_and_clears_changed_markers(
     } == original
 
 
+def test_oversize_multibyte_edit_is_rejected_before_restore(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(authoring_history, 'MAX_HISTORY_BYTES', 3)
+    restored: list[str] = []
+    history = authoring_history.DocumentHistory(
+        lambda entry, output, text: restored.append(text)
+    )
+    with pytest.raises(ValueError, match='undo limit'):
+        history.apply(
+            authoring_history.DocumentEdit(
+                entry='score', output='light', before='a', after='灯'
+            )
+        )
+    assert not restored
+
+
 def test_rejected_edit_and_preview_leave_redo_available(
     editable_session: authoring.AuthoringSession,
 ) -> None:
     session = editable_session
     session.operation_document('example:/aurora.toml', 'light', 'color_fill')
-    session.undo()
+    session.history.undo()
     with pytest.raises(ValueError):
         session.operation_document('example:/aurora.toml', 'light', 'missing')
     session.preview('example:/aurora.toml', {})
@@ -437,7 +454,7 @@ def test_rejected_edit_and_preview_leave_redo_available(
     session.operation_document('example:/limbs.toml', 'light', 'fill')
     assert not session.history_state()['can_redo']
     with pytest.raises(ValueError, match='no edit to redo'):
-        session.redo()
+        session.history.redo()
 
 
 def test_bundle_preserves_root_and_part_edits_and_reloads(
@@ -477,7 +494,7 @@ def test_bundle_preserves_root_and_part_edits_and_reloads(
     )
     for key, document in session.changed_documents().items():
         assert document == (tmp_path / 'restored' / key.split('/')[-1]).read_text()
-    session.undo()
+    session.history.undo()
     assert len(session.changed_documents()) == 2
     assert bundle['revisions'] != session.history_state()['revisions']
 
@@ -536,8 +553,23 @@ def test_composition_draft_builds_sequences_and_mixes_without_writing_sources(
     assert not session.history_state()['can_undo']
     assert session.source_document(entry) == original
     assert '# retained comment' in draft
-    applied = session.structure_document(entry, 'light', structure, apply=True)
+    applied = session.structure_document(
+        entry,
+        'light',
+        structure,
+        apply=True,
+        revision=authoring.document_revision(session.source_document(entry)),
+    )
     assert applied == draft
+    with pytest.raises(ValueError, match='changed since review'):
+        session.structure_document(
+            entry,
+            'light',
+            structure,
+            apply=True,
+            revision=authoring.document_revision(original),
+        )
+    assert session.source_document(entry) == applied
     assert session.preview('example:/composition.toml', {})['frames']
     parsed = codec.parse_score(applied)
     assert isinstance(parsed, light_animation.AnimationScore)
@@ -553,14 +585,20 @@ def test_composition_draft_builds_sequences_and_mixes_without_writing_sources(
             {'source': {'part': 'b', 'output': 'light'}, 'weight': 0.75},
         ],
     }
-    mixed = session.structure_document(entry, 'light', structure, apply=True)
+    mixed = session.structure_document(
+        entry,
+        'light',
+        structure,
+        apply=True,
+        revision=authoring.document_revision(session.source_document(entry)),
+    )
     parsed = codec.parse_score(mixed)
     assert isinstance(parsed, light_animation.AnimationScore)
     assert isinstance(parsed.body.operation, light_animation.Mix)
     assert [s.weight for s in parsed.body.operation.sources] == [0.25, 0.75]
-    session.undo()
+    session.history.undo()
     assert session.source_document(entry) == applied
-    session.redo()
+    session.history.redo()
     assert session.source_document(entry) == mixed
     path = tmp_path / 'scores' / 'composition.toml'
     assert path.read_text() == original
@@ -598,7 +636,13 @@ def test_invalid_composition_draft_leaves_history_and_working_copy_unchanged(
         },
     }
     with pytest.raises(ValueError):
-        session.structure_document(entry, 'light', structure, apply=True)
+        session.structure_document(
+            entry,
+            'light',
+            structure,
+            apply=True,
+            revision=authoring.document_revision(session.source_document(entry)),
+        )
     assert session.source_document(entry) == before
     assert not session.history_state()['can_undo']
 
@@ -689,9 +733,9 @@ def test_palette_edits_preserve_comments_and_can_be_undone(
     with pytest.raises(ValueError):
         session.color_document(key, 'light', {'palette': []})
     assert session.source_document(key) == document
-    session.undo()
+    session.history.undo()
     assert session.source_document(key) == original
-    session.redo()
+    session.history.redo()
     assert session.source_document(key) == document
 
 
@@ -764,10 +808,10 @@ def test_layout_edits_reload_three_dimensions_and_preserve_identity(
     assert [p.name for p in score.outputs[0].stream.layout.lights] == [
         f'light_{i}' for i in range(9)
     ]
-    session.undo()
+    session.history.undo()
     assert session.source_document(key) == original
     assert session.preview(key, {})['coords'] == before
-    session.redo()
+    session.history.redo()
     assert session.source_document(key) == edited
 
 

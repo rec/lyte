@@ -12,6 +12,12 @@ from lyte.animations.colors import solid_rgb_frame
 from lyte.animations.patterns import color_fill
 
 
+def test_rgb_colors_require_three_channels() -> None:
+    for color in ([1, 2], [1, 2, 3, 4]):
+        with np.testing.assert_raises_regex(ValueError, 'three components'):
+            animation.float_color_from_rgb(color)
+
+
 class SegmentTests(unittest.TestCase):
     def test_segments_render_contiguous_frames_with_independent_states(self) -> None:
         class CountingState(animation.State):

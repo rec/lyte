@@ -17,6 +17,45 @@ from lyte.audio_input import AudioAnalysis
 from lyte.preview.document import encoded_frames
 
 
+@pytest.mark.parametrize('selectors', [['aurora', 'spectrum'], ['spectrum', 'aurora']])
+def test_mixed_movie_batch_never_publishes_a_partial_run(
+    tmp_path: Path,
+    audio_file: Path,
+    selectors: list[str],
+) -> None:
+    scores = tmp_path / 'scores'
+    scores.mkdir()
+    for path in (
+        Path('examples/scores/aurora.toml'),
+        Path('examples/audio/spectrum.toml'),
+    ):
+        (scores / path.name).write_bytes(path.read_bytes())
+    config_path = tmp_path / 'library.toml'
+    config_path.write_text('[[libraries]]\nname="mixed"\nroot="scores"\n')
+    output = tmp_path / 'movies'
+    config = render.RenderConfig(
+        selectors=selectors, library_config=config_path, output=output, duration=0.01
+    )
+
+    def start(command: list[str], stdin: object) -> Mock:
+        Path(command[-1]).write_bytes(b'movie')
+        process = Mock()
+        process.stdin.closed = False
+        process.wait.return_value = 0
+        return process
+
+    with (
+        patch.object(render.shutil, 'which', return_value='ffmpeg'),
+        patch.object(render.subprocess, 'Popen', side_effect=start),
+        patch.object(render, 'write_encoder_frame'),
+    ):
+        with pytest.raises(render.RenderError, match='requires --audio'):
+            render.run_render(config)
+        assert not list(output.iterdir())
+        assert render.run_render(config.model_copy(update={'audio': audio_file})) == 0
+        assert {p.stem for p in output.iterdir()} == set(selectors)
+
+
 @pytest.fixture
 def audio_file(tmp_path: Path) -> Path:
     # More than one second at 48 kHz, ending partway through a score frame.
@@ -81,7 +120,9 @@ def test_audio_editor_html_and_movie_frames_match_through_eof(
 def test_audio_limits_and_truncation_do_not_render_partial_results(
     audio_file: Path,
 ) -> None:
-    with pytest.raises(ValueError, match='preview exceeds'):
+    analysis = AudioAnalysis(audio_file, Fraction(30), first_frame_only=True)
+    assert len(analysis.frames) == 1
+    with pytest.raises(ValueError, match='audio exceeds the limit of 1'):
         AudioAnalysis(audio_file, Fraction(30), max_frames=1)
     audio_file.write_bytes(audio_file.read_bytes()[:-4])
     with pytest.raises(ValueError, match='declared sample count'):

@@ -69,6 +69,27 @@ class PackageDiagnosticTests(unittest.TestCase):
             ),
         )
 
+    def test_failed_probe_leaves_playback_alone(self) -> None:
+        with (
+            patch.object(
+                diagnostic,
+                'read_endpoint',
+                return_value=diagnostic.TwinklyEndpointReport(
+                    name='gestalt', path='gestalt', supported=True, data={'mac': 'AA'}
+                ),
+            ),
+            patch.object(
+                diagnostic.session, 'authenticate_device', return_value=object()
+            ),
+            patch.object(
+                diagnostic, 'authenticated_reports', side_effect=OSError('offline')
+            ),
+            patch.object(diagnostic.session, 'turn_off_with_retry') as turn_off,
+            self.assertRaisesRegex(OSError, 'offline'),
+        ):
+            diagnostic.run_diagnostic(diagnostic.DiagnosticConfig(host='lights'))
+        turn_off.assert_not_called()
+
     def test_authenticated_reports_probe_device_name_summary_and_echo(self) -> None:
         calls = []
 
@@ -320,7 +341,7 @@ class PackageDiagnosticTests(unittest.TestCase):
 
         self.assertEqual(result, 0)
         self.assertEqual(client.mac, 'AA')
-        turn_off.assert_called_once()
+        turn_off.assert_not_called()
         self.assertIn(
             'Device name: Tree',
             '\n'.join(call.args[0] for call in log_info.call_args_list),

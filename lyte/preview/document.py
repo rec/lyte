@@ -6,6 +6,7 @@ from math import isfinite
 from pathlib import Path
 
 from .. import animation, rendering
+from ..exports import publish_text
 from ..spatial import SpatialView
 from .template import HTML_TEMPLATE
 
@@ -20,8 +21,9 @@ def render_animation_html(
     zoom: float = 1,
     background: str = '#050506',
 ) -> None:
-    path.write_text(
-        animation_document(prepared, duration, led_size, name, plane, zoom, background)
+    publish_text(
+        path,
+        animation_document(prepared, duration, led_size, name, plane, zoom, background),
     )
 
 

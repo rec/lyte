@@ -51,6 +51,43 @@ def initial_state(
 
 
 class BiblioPixelTests(unittest.TestCase):
+    def test_chase_and_wipe_include_the_last_led(self) -> None:
+        for step in (1, 9):
+            chase = color_chase.ColorChase(start=1, end=4, step=step)
+            device, state = initial_state(chase, 6)
+            positions = [
+                int(render(chase, device, state)[:, 0].argmax()) for _ in range(5)
+            ]
+            assert positions == [1, 2, 3, 4, 1]
+        for step, expected in ((1, [1, 2, 3, 4, 1]), (2, [2, 4, 2]), (9, [4, 4])):
+            wipe = color_wipe.ColorWipe(start=1, end=4, step=step)
+            device, state = initial_state(wipe, 6)
+            assert [
+                np.count_nonzero(render(wipe, device, state)[:, 0]) for _ in expected
+            ] == expected
+
+    def test_searchlight_heads_and_tails_stay_inside_the_span(self) -> None:
+        for end in (2, 13):
+            lights = searchlights.Searchlights(start=2, end=end, seed=8)
+            device, state = initial_state(lights, 16)
+            for _ in range(32):
+                frame = render(lights, device, state)
+                assert (
+                    frame.any() and not frame[:2].any() and not frame[end + 1 :].any()
+                )
+
+    def test_pulse_zero_chance_and_long_fades(self) -> None:
+        dark = pulse.Pulse(chance=0, seed=1)
+        device, state = initial_state(dark, 4)
+        assert not any(render(dark, device, state).any() for _ in range(500))
+        for effect in (
+            pulse.Pulse(chance=100, tail=300),
+            larson_scanner.LarsonScanner(tail=300),
+        ):
+            device, state = initial_state(effect, 700)
+            frame = render(effect, device, state)
+            assert frame[0].max() > frame[150].max() > frame[299].max()
+
     def test_color_fill_fills_all_leds(self) -> None:
         animation = color_fill.ColorFill(color=(1, 2, 3))
         device, state = initial_state(animation, 3)

@@ -1,8 +1,11 @@
 from __future__ import annotations
 
 from fractions import Fraction
+from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
+import pytest
 from numpy import testing
 from ufor import light_animation
 from ufor.control import Scope
@@ -21,6 +24,16 @@ from ufor.preset import PresetScore
 from ufor.time import Rate, Timebase
 
 from lyte import animation, rendering, show
+
+
+def test_static_effect_reuses_its_renderer() -> None:
+    with patch.object(rendering, 'build_effect', wraps=rendering.build_effect) as build:
+        prepared = show.prepare_animation(
+            show.LightProgramSpec(selector='aurora'), Path('examples/library.toml')
+        )
+        for _ in range(3):
+            prepared.render()
+        build.assert_called_once()
 
 
 class CounterState(animation.State):
@@ -216,6 +229,25 @@ def test_separate_parts_have_independent_state() -> None:
     assert prepared.states['root/left'] is not prepared.states['root/right']
     assert prepared.states['root/left'].frame == 1
     assert prepared.states['root/right'].frame == 1
+
+    def fail_second_part(
+        output: LightType,
+        state: animation.State,
+        tick: int,
+        parameters: dict[str, float],
+    ) -> np.ndarray:
+        state.frame += 1
+        if state is prepared.states['root/right']:
+            raise ValueError('bad frame')
+        return frame([[0.5, 0, 0]])
+
+    with (
+        patch.object(CounterScore, 'render_lyte_frame', side_effect=fail_second_part),
+        pytest.raises(ValueError, match='bad frame'),
+    ):
+        prepared.render()
+    testing.assert_allclose(prepared.render(), [[0.01, 0, 0]])
+    testing.assert_allclose(prepared.render(), [[0.02, 0, 0]])
 
 
 def test_delayed_cue_starts_child_at_local_tick_zero() -> None:

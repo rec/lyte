@@ -1,22 +1,17 @@
 from __future__ import annotations
 
-import os
-import select
 import sys
-import termios
 import time
-import tty
-from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Literal, TextIO
+from typing import Literal
 
 import numpy as np
 from numpy.typing import NDArray
 from reccy.runtime import logging
 from tinkly.client import TwinklyClient
 
-from . import diagnostic_frames
+from . import diagnostic_frames, terminal
 from .animation import Device, validate_byte_rgb_frame
 from .animations.colors import RGB
 from .cli_units import Seconds
@@ -31,8 +26,6 @@ VERIFY_FPS = 60.0
 VERIFY_BLACK_DURATION = 1.0
 VERIFY_DEMO_DURATION = 3.0
 VERIFY_SLOW_FADE_DURATION = 1.0
-UP_KEY = '\x1b[A'
-DOWN_KEY = '\x1b[B'
 
 
 @dataclass(frozen=True)
@@ -390,7 +383,7 @@ def run_slow_verify(
     results = []
     black_frame = np.zeros((device.led_count, 3), dtype=np.uint8)
     LOGGER.debug('[verify] Press y if the demo works, n if it does not.')
-    with single_key_polling_input(sys.stdin) as read_key:
+    with terminal.key_input(sys.stdin, polling=True) as read_key:
         for demo in VERIFY_DEMOS:
             LOGGER.info(f'[verify] {demo.name}')
             first_frame = demo.frame_at(device, 0, 2)
@@ -498,11 +491,11 @@ def adjust_black_floor_level(level: RGB, key: str) -> RGB:
         green = max(0, green - 1)
     elif key == 'B':
         blue = max(0, blue - 1)
-    elif key == UP_KEY:
+    elif key == terminal.UP_KEY:
         red = min(255, red + 1)
         green = min(255, green + 1)
         blue = min(255, blue + 1)
-    elif key == DOWN_KEY:
+    elif key == terminal.DOWN_KEY:
         red = max(0, red - 1)
         green = max(0, green - 1)
         blue = max(0, blue - 1)
@@ -510,7 +503,7 @@ def adjust_black_floor_level(level: RGB, key: str) -> RGB:
 
 
 def is_black_floor_key(key: str) -> bool:
-    return key in {'r', 'g', 'b', 'R', 'G', 'B', UP_KEY, DOWN_KEY}
+    return key in {'r', 'g', 'b', 'R', 'G', 'B', terminal.UP_KEY, terminal.DOWN_KEY}
 
 
 def run_interactive_black_floor(
@@ -522,7 +515,7 @@ def run_interactive_black_floor(
     LOGGER.debug(
         '[black-floor] r/g/b increase, R/G/B decrease, arrows adjust all, Ctrl-C stops.'
     )
-    with single_key_input(sys.stdin) as read_key:
+    with terminal.key_input(sys.stdin) as read_key:
         run_black_floor_keys(client, retry, host, device, read_key)
 
 
@@ -531,13 +524,13 @@ def run_black_floor_keys(
     retry: RetryConfig,
     host: str,
     device: Device,
-    read_key: Callable[[], str],
+    read_key: Callable[[], str | None],
 ) -> None:
     level = (0, 0, 0)
     send_black_floor_level(client, retry, host, device, level)
     while True:
         key = read_key()
-        if is_black_floor_key(key):
+        if key is not None and is_black_floor_key(key):
             level = adjust_black_floor_level(level, key)
             send_black_floor_level(client, retry, host, device, level)
 
@@ -559,42 +552,6 @@ def send_black_floor_level(
             f'black floor RGB {red} {green} {blue} sent {result.byte_count} bytes for '
             f'{frame.nbytes} bytes of RGB data.'
         )
-
-
-@contextmanager
-def single_key_input(stream: TextIO) -> Iterator[Callable[[], str]]:
-    fd = stream.fileno()
-    settings = termios.tcgetattr(fd)
-    try:
-        tty.setcbreak(fd)
-        yield lambda: read_single_key(fd)
-    finally:
-        termios.tcsetattr(fd, termios.TCSADRAIN, settings)
-
-
-@contextmanager
-def single_key_polling_input(stream: TextIO) -> Iterator[Callable[[], str | None]]:
-    fd = stream.fileno()
-    settings = termios.tcgetattr(fd)
-    try:
-        tty.setcbreak(fd)
-        yield lambda: read_available_key(fd)
-    finally:
-        termios.tcsetattr(fd, termios.TCSADRAIN, settings)
-
-
-def read_single_key(fd: int) -> str:
-    key = os.read(fd, 1).decode()
-    if key == '\x1b':
-        key += os.read(fd, 2).decode()
-    return key
-
-
-def read_available_key(fd: int) -> str | None:
-    ready, _, _ = select.select([fd], [], [], 0)
-    if not ready:
-        return None
-    return read_single_key(fd)
 
 
 def run_temporal_dither_comparison(

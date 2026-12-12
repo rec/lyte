@@ -13,7 +13,12 @@ from .reactivity import AudioAnalyzer
 
 class AudioAnalysis:
     def __init__(
-        self, path: Path, rate: Fraction, max_frames: int | None = None
+        self,
+        path: Path,
+        rate: Fraction,
+        max_frames: int | None = None,
+        *,
+        first_frame_only: bool = False,
     ) -> None:
         self.frames: list[AudioFeatures] = []
         analyzer = AudioAnalyzer()
@@ -34,10 +39,8 @@ class AudioAnalysis:
                 self.duration = Fraction(count, sample_rate)
                 frame_count = math.ceil(self.duration * rate)
                 if max_frames is not None and frame_count > max_frames:
-                    raise ValueError(
-                        'audio preview exceeds 10000 frames or 32 MiB of frame data'
-                    )
-                for tick in range(frame_count):
+                    raise ValueError(f'audio exceeds the limit of {max_frames} frames')
+                for tick in range(1 if first_frame_only else frame_count):
                     start = tick * sample_rate // rate
                     end = (tick + 1) * sample_rate // rate
                     length = int(end - start)

@@ -50,9 +50,14 @@ def open_input(config: MidiIn) -> MidiInput:
     return cast(MidiInput, mido.open_input(name))
 
 
-def input_messages(port: MidiInput, config: MidiIn) -> Iterator[mido.Message]:
-    poll = port.poll
-    while (msg := poll()) is not None:
+def input_messages(
+    port: MidiInput, config: MidiIn, limit: int | None = None
+) -> Iterator[mido.Message]:
+    while limit is None or limit > 0:
+        if (msg := port.poll()) is None:
+            return
+        if limit is not None:
+            limit -= 1
         if config.channel is None or (
             getattr(msg, 'channel', None) == config.channel - 1
         ):

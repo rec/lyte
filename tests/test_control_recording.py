@@ -139,8 +139,10 @@ def test_replay_reports_configuration_changes_and_rejects_truncated_recordings(
     replay = rehearsal.RehearsalSession(
         rehearsal.RehearsalConfig(config=installation_path, replay=path)
     )
-    with pytest.raises(ValueError, match='incomplete'):
-        replay.request(rehearsal.RehearsalRequest(command='step'))
+    for _ in range(2):
+        with pytest.raises(ValueError, match='incomplete'):
+            replay.request(rehearsal.RehearsalRequest(command='step'))
+        assert replay.tick == 1
     replay.close()
 
 
@@ -153,6 +155,19 @@ def test_replay_rejects_data_after_end_marker(tmp_path: Path) -> None:
 
     with pytest.raises(ValueError, match='after its end marker'):
         rehearsal.ControlReplay(path)
+
+
+def test_recording_input_overflow_disables_capture(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(control_recording, 'MAX_PENDING_INPUTS', 1)
+    recorder = control_recording.ControlRecorder(tmp_path / 'recording.jsonl')
+    recorder.command('blackout', {})
+    recorder.midi(mido.Message('clock'))
+    assert recorder.error and 'between deliveries' in recorder.error
+    assert not recorder.pending
+    recorder.close()
+    assert not recorder.path.read_text()
 
 
 def test_recording_never_overwrites_an_existing_file(tmp_path: Path) -> None:

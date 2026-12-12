@@ -8,15 +8,19 @@ import numpy as np
 from numpy.typing import NDArray
 
 from ..animation import float_color_from_rgb
-from .colors import RGB
-from .validators import validate_rgb
+
+MAX_EFFECT_WORK = 4096
 
 
-def validate_palette(palette: Sequence[Sequence[int]]) -> None:
-    if not palette:
-        raise ValueError('palette must not be empty')
-    for color in palette:
-        validate_rgb(color)
+def tick_work(credit: float, active: int = 0) -> tuple[int, float]:
+    if not 0 <= credit < MAX_EFFECT_WORK + 1:
+        raise ValueError(
+            f'effect exceeds {MAX_EFFECT_WORK} events or generations per tick'
+        )
+    count = int(credit)
+    if active + count > MAX_EFFECT_WORK:
+        raise ValueError(f'effect exceeds {MAX_EFFECT_WORK} active events')
+    return count, credit - count
 
 
 def palette_array(palette: Sequence[Sequence[int]]) -> NDArray[np.float32]:
@@ -65,80 +69,3 @@ def packet_direction(
     if direction == 'reverse':
         return -1
     return generator.choice((-1, 1))
-
-
-FIRE_PALETTE: tuple[RGB, ...] = (
-    (0, 0, 0),
-    (120, 0, 0),
-    (255, 50, 0),
-    (255, 190, 20),
-    (255, 255, 220),
-)
-
-AURORA_PALETTE: tuple[RGB, ...] = (
-    (20, 220, 120),
-    (30, 100, 255),
-    (180, 40, 255),
-    (10, 255, 210),
-)
-
-OCEAN_PALETTE: tuple[RGB, ...] = (
-    (0, 5, 20),
-    (0, 50, 120),
-    (0, 170, 210),
-    (180, 255, 255),
-)
-
-INTERFERENCE_PALETTE: tuple[RGB, ...] = (
-    (5, 0, 20),
-    (200, 20, 120),
-    (30, 220, 255),
-)
-
-CONVEYOR_PALETTE: tuple[RGB, ...] = (
-    (255, 0, 80),
-    (255, 180, 0),
-    (0, 220, 140),
-    (30, 80, 255),
-)
-
-CONFETTI_PALETTE: tuple[RGB, ...] = (
-    (255, 40, 80),
-    (255, 220, 40),
-    (30, 220, 180),
-    (80, 100, 255),
-)
-
-PARTICLE_PALETTE: tuple[RGB, ...] = (
-    (255, 50, 30),
-    (255, 220, 40),
-    (30, 220, 180),
-    (80, 100, 255),
-    (220, 50, 255),
-)
-
-RIPPLE_PALETTE: tuple[RGB, ...] = (
-    (40, 120, 255),
-    (20, 255, 180),
-    (220, 80, 255),
-)
-
-CELLULAR_PALETTE: tuple[RGB, ...] = (
-    (0, 0, 0),
-    (20, 40, 120),
-    (40, 220, 180),
-    (255, 240, 120),
-)
-
-REACTION_PALETTE: tuple[RGB, ...] = (
-    (5, 0, 20),
-    (40, 20, 130),
-    (20, 190, 190),
-    (240, 230, 120),
-)
-
-PACKET_PALETTE: tuple[RGB, ...] = (
-    (50, 220, 255),
-    (255, 70, 130),
-    (255, 210, 50),
-)

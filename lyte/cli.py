@@ -10,7 +10,7 @@ from typing import Annotated
 import tyro
 from reccy.runtime import logging
 
-from . import authoring, authoring_http, fps_test, installation, render, wled
+from . import authoring, authoring_http, output_diagnostics, installation, render, wled
 from . import patches
 from . import benchmark
 from . import panel
@@ -139,7 +139,7 @@ def main(args: Sequence[str] | None = None) -> int:
             'animate': AnimateConfig,
             'author': authoring.AuthorConfig,
             'benchmark': benchmark.BenchmarkConfig,
-            'calibrate-black': fps_test.BlackFloorTestConfig,
+            'calibrate-black': output_diagnostics.BlackFloorTestConfig,
             'brightness': BrightnessConfig,
             'color': ColorConfig,
             'diagnostic': diagnostic.DiagnosticCommandConfig,
@@ -161,10 +161,10 @@ def main(args: Sequence[str] | None = None) -> int:
             'rehearse': rehearsal.RehearsalConfig,
             'saturation': SaturationConfig,
             'validate': show.ShowConfig,
-            'fps-test': fps_test.FpsTestConfig,
-            'dither-test': fps_test.TemporalDitherTestConfig,
+            'fps-test': output_diagnostics.FpsTestConfig,
+            'dither-test': output_diagnostics.TemporalDitherTestConfig,
             'timer': TimerConfig,
-            'verify-output': fps_test.VerifyConfig,
+            'verify-output': output_diagnostics.VerifyConfig,
             'wled': wled.WledCommandConfig,
         },
         prog='lyte',
@@ -184,8 +184,8 @@ def run_command(config: object) -> int:
         return run_animate(config)
     if isinstance(config, authoring.AuthorConfig):
         return authoring_http.run_author(config)
-    if isinstance(config, fps_test.BlackFloorTestConfig):
-        return fps_test.run_black_floor_test(config)
+    if isinstance(config, output_diagnostics.BlackFloorTestConfig):
+        return output_diagnostics.run_black_floor_test(config)
     if isinstance(config, BrightnessConfig):
         return output.run_output_control(
             config.diagnostic_config(), 'brightness', config.action, config.value
@@ -204,8 +204,8 @@ def run_command(config: object) -> int:
         return mode.run_effect_control(
             config.diagnostic_config(), config.action, config.effect_id
         )
-    if isinstance(config, fps_test.FpsTestConfig):
-        return fps_test.run_fps_test(config)
+    if isinstance(config, output_diagnostics.FpsTestConfig):
+        return output_diagnostics.run_fps_test(config)
     if isinstance(config, LayoutConfig):
         return layout.run_layout_control(
             config.diagnostic_config(), config.action, config.path
@@ -244,8 +244,8 @@ def run_command(config: object) -> int:
         return output.run_output_control(
             config.diagnostic_config(), 'saturation', config.action, config.value
         )
-    if isinstance(config, fps_test.TemporalDitherTestConfig):
-        return fps_test.run_temporal_dither_test(config)
+    if isinstance(config, output_diagnostics.TemporalDitherTestConfig):
+        return output_diagnostics.run_temporal_dither_test(config)
     if isinstance(config, TimerConfig):
         return timer.run_timer_control(
             config.diagnostic_config(),
@@ -254,8 +254,8 @@ def run_command(config: object) -> int:
             config.time_off,
             config.time_now,
         )
-    if isinstance(config, fps_test.VerifyConfig):
-        return fps_test.run_verify_test(config)
+    if isinstance(config, output_diagnostics.VerifyConfig):
+        return output_diagnostics.run_verify_test(config)
     if isinstance(config, wled.WledCommandConfig):
         return wled.run_wled_command(config)
     raise TypeError(f'unsupported command config {type(config).__name__}')

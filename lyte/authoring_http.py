@@ -119,6 +119,14 @@ def _handler(session: authoring.AuthoringSession) -> type[BaseHTTPRequestHandler
             }:
                 self.send_error(404)
                 return
+            try:
+                payload = _request_json(self)
+            except TimeoutError as error:
+                self._json(408, {'error': str(error)})
+                return
+            except ValueError as error:
+                self._json(400, {'error': str(error)})
+                return
             if not session_lock.acquire(blocking=False):
                 self._json(
                     429,
@@ -131,15 +139,15 @@ def _handler(session: authoring.AuthoringSession) -> type[BaseHTTPRequestHandler
                 )
                 return
             try:
-                payload = _request_json(self)
+                status = 200
                 response: dict[str, object]
                 if path == '/api/bundle':
                     response = session.download_bundle()
                 elif path in {'/api/undo', '/api/redo'}:
                     if path == '/api/undo':
-                        session.undo()
+                        session.history.undo()
                     else:
-                        session.redo()
+                        session.history.redo()
                     response = {}
                 elif path in {
                     '/api/operation',
@@ -177,15 +185,19 @@ def _handler(session: authoring.AuthoringSession) -> type[BaseHTTPRequestHandler
                         original = session.library.entries.get(entry)
                         if original is None:
                             raise ValueError('unknown score')
-                        before = session.documents.get(entry)
-                        if before is None:
-                            before = session.source_document(entry)
+                        before = session.source_document(entry)
+                        revision = payload.get('revision')
                         text = session.structure_document(
-                            entry, output, structure, apply=apply
+                            entry,
+                            output,
+                            structure,
+                            apply=apply,
+                            revision=revision if isinstance(revision, str) else None,
                         )
                         response = {
                             'filename': Path(entry).name,
                             'document': text,
+                            'revision': authoring.document_revision(before),
                             'diff': ''.join(
                                 unified_diff(
                                     before.splitlines(keepends=True),
@@ -267,15 +279,12 @@ def _handler(session: authoring.AuthoringSession) -> type[BaseHTTPRequestHandler
                 }:
                     response['catalog'] = [a.document() for a in session.animations]
                     response['history'] = session.history_state()
-            except TimeoutError as error:
-                self._json(408, {'error': str(error)})
-                return
-            except ValueError as error:
-                self._json(400, {'error': str(error)})
-                return
+            except (TimeoutError, ValueError) as error:
+                status = 408 if isinstance(error, TimeoutError) else 400
+                response = {'error': str(error)}
             finally:
                 session_lock.release()
-            self._json(200, response)
+            self._json(status, response)
 
         def log_message(self, format: str, *args: object) -> None:
             return

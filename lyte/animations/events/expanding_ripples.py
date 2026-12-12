@@ -43,6 +43,9 @@ class ExpandingRipples(effects.ExpandingRipples, Animation[ExpandingRipplesState
         self, device: Device, state: ExpandingRipplesState
     ) -> NDArray[np.float32]:
         dt = self.speed / state.fps
+        count, remainder = numerical.tick_work(
+            state.spawn_credit + self.event_rate * dt, len(state.origins)
+        )
         indexes = np.arange(device.led_count, dtype=np.float32)
         colors = numerical.palette_array(self.palette)
         frame = np.zeros((device.led_count, 3), dtype=np.float32)
@@ -61,9 +64,8 @@ class ExpandingRipples(effects.ExpandingRipples, Animation[ExpandingRipplesState
         state.origins = [state.origins[i] for i in keep]
         state.ages = [state.ages[i] for i in keep]
         state.color_indexes = [state.color_indexes[i] for i in keep]
-        state.spawn_credit += self.event_rate * dt
-        while state.spawn_credit >= 1:
-            state.spawn_credit -= 1
+        state.spawn_credit = remainder
+        for _ in range(count):
             origin = state.generator.choice(self.origins) * (device.led_count - 1)
             state.origins.append(origin)
             state.ages.append(0)

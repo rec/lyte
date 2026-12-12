@@ -207,16 +207,17 @@ async function submitStructure(apply){
   applyStructure.disabled=true;
   const draft=JSON.stringify({entry:structureNode.entry,output:structureNode.output,structure:structureDraft});
   try{
+    if(apply&&reviewedStructure.draft!==draft){invalidateStructure();return;}
     const response=await fetch('/api/structure',{
-      method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...JSON.parse(draft),apply})
+      method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...JSON.parse(draft),apply,revision:reviewedStructure?.revision})
     });
     const result=await response.json();
     if(!apply&&draft!==JSON.stringify({entry:structureNode.entry,output:structureNode.output,structure:structureDraft})){
       return;
     }
-    if(!response.ok){structureStatus.textContent=result.error;return;}
+    if(!response.ok){invalidateStructure();structureStatus.textContent=result.error;return;}
     if(!apply){
-      reviewedStructure=draft;
+      reviewedStructure={draft,revision:result.revision};
       structureDiff.textContent=result.diff||'No document changes';
       applyStructure.disabled=false;
       structureStatus.textContent='Valid draft. Review the changes below, then apply.';

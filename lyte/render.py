@@ -3,11 +3,9 @@
 from __future__ import annotations
 
 import math
-import os
-import select
 import shutil
 import subprocess
-import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import IO, Annotated, Literal
@@ -23,6 +21,8 @@ from ufor.light_animation import AnimationScore
 from . import animation, show
 from .cli_units import Seconds
 from .spatial import SpatialView, projected_points
+
+MAX_MOVIE_FRAMES = 250000
 
 _COLORS = {
     'black': (0, 0, 0),
@@ -176,8 +176,15 @@ def run_render(config: RenderConfig) -> int:
             raise RenderError(f'output already exists: {destination}')
         destinations[key] = selector
     config.output.mkdir(parents=True, exist_ok=True)
-    for selector in selectors:
-        render_animation(selector, config, ffmpeg, library)
+    with TemporaryDirectory(prefix='.lyte-batch-', dir=config.output) as directory:
+        staged = config.model_copy(update={'output': Path(directory)})
+        movies = [render_animation(s, staged, ffmpeg, library) for s in selectors]
+        for movie in movies:
+            destination = config.output / movie.name
+            try:
+                destination.hardlink_to(movie)
+            except FileExistsError as error:
+                raise RenderError(f'output already exists: {destination}') from error
     return 0
 
 
@@ -201,8 +208,8 @@ def render_animation(
         raise RenderError(f'{selector}: {error}') from error
     if prepared.output.components != ['red', 'green', 'blue']:
         raise RenderError(f'{selector}: render requires red, green, blue components')
-    if config.audio is not None:
-        prepared.set_audio(config.audio)
+    if config.audio is not None and prepared.requires_audio:
+        prepared.set_audio(config.audio, MAX_MOVIE_FRAMES)
     if prepared.requires_audio and prepared.audio is None:
         raise RenderError('this score requires --audio with a PCM WAV file')
     renderer = FrameRenderer(
@@ -233,7 +240,7 @@ def render_animation(
         if not math.isfinite(requested_frames):
             raise RenderError('movie duration produces a non-finite frame count')
         frame_count = max(1, round(requested_frames))
-    if frame_count > 250000:
+    if frame_count > MAX_MOVIE_FRAMES:
         raise RenderError('movie exceeds 250000 frames; render a shorter segment')
     with TemporaryDirectory(prefix='.lyte-render-', dir=config.output) as directory:
         temporary = Path(directory) / 'movie.mp4'
@@ -262,12 +269,19 @@ def render_animation(
         ]
         process = subprocess.Popen(command, stdin=subprocess.PIPE)
         input_complete = False
+        writer = ThreadPoolExecutor(max_workers=1)
         try:
             if process.stdin is None:
                 raise RenderError('ffmpeg did not provide a frame input')
             for _ in range(frame_count):
                 lights = animation.byte_light_frame_from_float(prepared.render())
-                write_encoder_frame(process.stdin, renderer.render(lights).tobytes())
+                frame = renderer.render(lights).tobytes()
+                try:
+                    writer.submit(write_encoder_frame, process.stdin, frame).result(
+                        timeout=30
+                    )
+                except TimeoutError as error:
+                    raise RenderError('ffmpeg stopped reading frames') from error
             process.stdin.close()
             input_complete = True
         except BrokenPipeError as error:
@@ -275,6 +289,7 @@ def render_animation(
         finally:
             if not input_complete and process.poll() is None:
                 process.kill()
+            writer.shutdown()
             try:
                 if process.stdin is not None and not process.stdin.closed:
                     try:
@@ -297,24 +312,9 @@ def render_animation(
     return output
 
 
-def write_encoder_frame(stream: IO[bytes], frame: bytes, timeout: float = 30) -> None:
-    descriptor = stream.fileno()
-    os.set_blocking(descriptor, False)
-    deadline = time.monotonic() + timeout
-    remaining_frame = memoryview(frame)
-    while remaining_frame:
-        remaining_time = deadline - time.monotonic()
-        if remaining_time <= 0:
-            raise RenderError('ffmpeg stopped reading frames')
-        if not select.select([], [descriptor], [], remaining_time)[1]:
-            raise RenderError('ffmpeg stopped reading frames')
-        try:
-            count = os.write(descriptor, remaining_frame)
-        except BlockingIOError:
-            continue
-        if count == 0:
-            raise BrokenPipeError('ffmpeg closed its frame input')
-        remaining_frame = remaining_frame[count:]
+def write_encoder_frame(stream: IO[bytes], frame: bytes) -> None:
+    stream.write(frame)
+    stream.flush()
 
 
 def parse_color(value: str) -> tuple[int, int, int]:

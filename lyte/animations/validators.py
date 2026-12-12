@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from collections.abc import Sequence
 from typing import Protocol
 
 
@@ -24,29 +23,6 @@ def validate_span(led_count: int, start: int, end: int) -> None:
         raise ValueError('end must be greater than or equal to start')
 
 
-def validate_start(start: int) -> None:
-    if start < 0:
-        raise ValueError('start must not be negative')
-
-
-def validate_step(step: int) -> None:
-    if step < 1:
-        raise ValueError('step must be at least 1')
-
-
-def validate_rgb(color: Sequence[int]) -> None:
-    for component in color:
-        if component < 0 or component > 255:
-            raise ValueError('RGB values must be between 0 and 255')
-
-
-def validate_palette(colors: Sequence[Sequence[int]]) -> None:
-    if not colors:
-        raise ValueError('colors must not be empty')
-    for color in colors:
-        validate_rgb(color)
-
-
 def resolve_end(led_count: int, end: int | None) -> int:
     if end is None or end < 0 or end >= led_count:
         return led_count - 1
@@ -58,11 +34,7 @@ def span_size(led_count: int, start: int, end: int | None) -> int:
 
 
 def advance_position(start: int, end: int, position: int, step: int) -> int:
-    position += step
-    overflow = (start + position) - end
-    if overflow >= 0:
-        return overflow
-    return position
+    return (position + step) % (end - start + 1)
 
 
 def advance_rainbow(state: RainbowStateLike, step: int) -> None:

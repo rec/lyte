@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import os
 
+import numpy as np
 import pytest
 
-from lyte.animations.patterns.hamiltonian import RGB, hamiltonian_colors
+from lyte.animation import Device
+from lyte.animations.patterns.hamiltonian import RGB, Hamiltonian, hamiltonian_colors
 
 RUN_HAMILTONIAN_CHECK = 'LYTE_RUN_HAMILTONIAN_CHECK'
 
@@ -20,6 +22,18 @@ def test_hamiltonian_sequence_has_single_channel_steps() -> None:
     colors = list(hamiltonian_colors(n=n, order=order, inverted=inverted))
 
     assert find_problems(colors, expected_step=round(256 / n)) == []
+
+
+def test_large_jump_preserves_color_phase() -> None:
+    device = Device(led_count=3)
+    slow = Hamiltonian(speed=20)
+    fast = Hamiltonian(speed=20 * 521)
+    state = slow.initial_state(device)
+    for _ in range(521):
+        expected = slow.render(device, state)
+    np.testing.assert_array_equal(
+        fast.render(device, fast.initial_state(device)), expected
+    )
 
 
 def test_find_problems_reports_bad_transition() -> None:

@@ -153,19 +153,9 @@ class InstallationFile(InstallationDefinition, frozen=True):
     @model_validator(mode='after')
     def controls_require_midi(self) -> InstallationFile:
         animations = {
-            name: animation.model_copy(
-                update={
-                    **(
-                        {'activation': self.animation_defaults.activation}
-                        if 'activation' not in animation.model_fields_set
-                        else {}
-                    ),
-                    **(
-                        {'controls': self.animation_defaults.controls}
-                        if 'controls' not in animation.model_fields_set
-                        else {}
-                    ),
-                }
+            name: BoundAnimation.model_validate(
+                self.animation_defaults.model_dump()
+                | animation.model_dump(exclude_unset=True)
             )
             for name, animation in self.animations.items()
         }
@@ -238,27 +228,7 @@ def load_installation(path: Path) -> InstallationFile:
 
 
 def parse_installation(data: dict[str, object]) -> InstallationFile:
-    allowed = {
-        'schedule',
-        'library_config',
-        'twinkly',
-        'wled',
-        'dmx',
-        'artnet',
-        'animation_defaults',
-        'animations',
-        'initial_animation',
-        'fps',
-        'timeout',
-        'attempts',
-        'retry_delay',
-        'retry_backoff',
-        'discovery_timeout',
-        'startup_timeout',
-        'setup_timeout',
-        'midi',
-    }
-    if unknown := sorted(set(data) - allowed):
+    if unknown := sorted(data.keys() - InstallationFile.model_fields.keys()):
         raise ValueError(f'unknown top-level sections: {", ".join(unknown)}')
     config = InstallationFile.model_validate(data)
     _validate_installation(config)

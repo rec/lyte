@@ -163,7 +163,9 @@ class CliTests(unittest.TestCase):
         self.assertIn('aurora\n', output.getvalue())
 
     def test_cli_test_command_dispatches_fps_test(self) -> None:
-        with patch.object(cli.fps_test, 'run_fps_test', return_value=0) as run_fps_test:
+        with patch.object(
+            cli.output_diagnostics, 'run_fps_test', return_value=0
+        ) as run_fps_test:
             result = cli.main(
                 [
                     'fps-test',
@@ -184,7 +186,7 @@ class CliTests(unittest.TestCase):
 
     def test_cli_test2_command_dispatches_temporal_dither_test(self) -> None:
         with patch.object(
-            cli.fps_test, 'run_temporal_dither_test', return_value=0
+            cli.output_diagnostics, 'run_temporal_dither_test', return_value=0
         ) as run_temporal_dither_test:
             result = cli.main(
                 [
@@ -261,7 +263,7 @@ class CliTests(unittest.TestCase):
 
     def test_cli_black_floor_command_dispatches_black_floor_test(self) -> None:
         with patch.object(
-            cli.fps_test, 'run_black_floor_test', return_value=0
+            cli.output_diagnostics, 'run_black_floor_test', return_value=0
         ) as run_black_floor_test:
             result = cli.main(
                 [
@@ -280,7 +282,7 @@ class CliTests(unittest.TestCase):
 
     def test_cli_verify_command_dispatches_verify_test(self) -> None:
         with patch.object(
-            cli.fps_test, 'run_verify_test', return_value=0
+            cli.output_diagnostics, 'run_verify_test', return_value=0
         ) as run_verify_test:
             result = cli.main(
                 [

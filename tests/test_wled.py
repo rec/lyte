@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import tomllib
 from dataclasses import replace
+from hashlib import sha256
 from pathlib import Path
 
 import numpy as np
@@ -18,6 +19,9 @@ def test_snapshot_round_trip_preserves_native_presets_and_excludes_network_ident
     source = write_snapshot_input(tmp_path / 'source')
 
     snapshot = wled.import_snapshot(source)
+    assert snapshot.source_hashes == {
+        p.name: sha256(p.read_bytes()).hexdigest() for p in source.iterdir()
+    }
     destination = tmp_path / 'snapshot.json'
     wled.write_snapshot(destination, snapshot)
     exported = tmp_path / 'presets.json'

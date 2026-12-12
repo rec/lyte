@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Event
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -9,6 +10,7 @@ import mido
 import numpy as np
 import pytest
 from pydantic import ValidationError
+from reccy.protocol import rpc
 from ufor import library_files
 
 from lyte import installation, installation_config, installation_playback
@@ -129,33 +131,60 @@ def test_discovery_accumulates_answers_from_separate_scans(
     assert assignments['strings'].host == '192.0.2.2'
 
 
+@pytest.mark.parametrize('channel', [1, 2])
 def test_continuous_midi_input_cannot_monopolize_delivery(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, channel: int
 ) -> None:
-    config = installation_config.parse_installation(config_data() | {'midi': {}})
+    config = installation_config.parse_installation(
+        config_data() | {'midi': {'channel': channel}}
+    )
     service = installation.InstallationService.model_construct(
         config=config, library=None, outputs={}, home=tmp_path
     )
-    service._midi_port = Mock()
-    service.playback.receive_midi = Mock()
+    port = Mock()
+    port.poll.return_value = mido.Message('note_on', note=60, velocity=100)
+    service._midi_port = port
     publish_status = Mock()
     monkeypatch.setattr(
         installation.InstallationService, 'publish_status', publish_status
     )
 
-    def messages(port: object, midi_config: object) -> Iterator[mido.Message]:
-        while True:
-            yield mido.Message('note_on', note=60, velocity=100)
-
-    monkeypatch.setattr(installation, 'input_messages', messages)
-
     service._process_midi(0)
+    assert port.poll.call_count == installation.MAX_MIDI_MESSAGES_PER_FRAME
+    assert publish_status.call_count == int(channel == 1)
 
-    assert (
-        service.playback.receive_midi.call_count
-        == installation.MAX_MIDI_MESSAGES_PER_FRAME
+
+def test_stop_can_interrupt_a_stalled_recording_flush(tmp_path: Path) -> None:
+    service = installation.InstallationService.model_construct(
+        config=installation_config.parse_installation(config_data()),
+        library=None,
+        outputs={},
+        home=tmp_path,
     )
-    publish_status.assert_called_once()
+    recorder = installation.ControlRecorder(tmp_path / 'recording.jsonl')
+    service.playback.recorder = recorder
+    service.playback.active = Mock()
+    service.playback.active.render.return_value = []
+    writing = Event()
+    release = Event()
+
+    def stall(line: str) -> None:
+        writing.set()
+        release.wait(5)
+
+    recorder.write = Mock(side_effect=stall)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        frame = pool.submit(service.render, 0)
+        try:
+            assert writing.wait(2)
+            stop = pool.submit(
+                service.rpc_response, rpc.Request(command='stop'), Event()
+            )
+            assert stop.result(timeout=2) == 'ok'
+        finally:
+            release.set()
+            frame.result()
+            recorder.close()
 
 
 def test_shutdown_closes_other_outputs_after_one_close_fails(
@@ -181,8 +210,8 @@ def test_shutdown_closes_other_outputs_after_one_close_fails(
     clock = SimpleNamespace(now=0.0)
     monkeypatch.setattr(installation.time, 'monotonic', lambda: clock.now)
     monkeypatch.setattr(
-        installation.time,
-        'sleep',
+        service._stop_requested,
+        'wait',
         lambda seconds: setattr(clock, 'now', clock.now + seconds),
     )
     monkeypatch.setattr(installation.InstallationService, 'start', lambda self: None)

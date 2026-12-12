@@ -216,7 +216,7 @@ def test_artnet_failure_does_not_stop_pixels_and_shutdown_uses_profile_blackout(
         clock.now += seconds
 
     monkeypatch.setattr(installation.time, 'monotonic', lambda: clock.now)
-    monkeypatch.setattr(installation.time, 'sleep', advance)
+    monkeypatch.setattr(service._stop_requested, 'wait', advance)
     for method in ['start', 'close', 'publish_status']:
         monkeypatch.setattr(installation.InstallationService, method, lambda self: None)
     assert service.run(duration=1) == 0

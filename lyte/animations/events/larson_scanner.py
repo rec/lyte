@@ -37,7 +37,7 @@ class LarsonScanner(effects.LarsonScanner, Animation[LarsonScannerState]):
         end = validators.resolve_end(device.led_count, self.end)
         center = self.start + state.position
         color = wheel_color(state.position) if self.rainbow else self.color
-        fade = 256 // state.tail
+        fade = 256 / state.tail
         for i in range(state.tail):
             scaled = scale_color(color, max(0, 255 - fade * i))
             float_scaled = float_color_from_rgb(scaled)

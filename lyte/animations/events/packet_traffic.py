@@ -47,6 +47,9 @@ class PacketTraffic(effects.PacketTraffic, Animation[PacketTrafficState]):
 
     def render(self, device: Device, state: PacketTrafficState) -> NDArray[np.float32]:
         dt = self.speed / state.fps
+        count, remainder = numerical.tick_work(
+            state.spawn_credit + self.packet_rate * dt, len(state.positions)
+        )
         frame = np.zeros((device.led_count, 3), dtype=np.float32)
         colors = numerical.palette_array(self.palette)
         keep: list[int] = []
@@ -69,7 +72,11 @@ class PacketTraffic(effects.PacketTraffic, Animation[PacketTrafficState]):
         ):
             position += direction * 10 * dt
             state.positions[i] = position
-            for offset in range(length):
+            # Only offsets that can round to a visible LED need drawing.
+            first = position - device.led_count + 1 if direction > 0 else -position
+            for offset in range(
+                max(0, int(first) - 1), min(length, int(first) + device.led_count + 1)
+            ):
                 if offset > 0 and offset % 4 == 3:
                     continue
                 index = round(position - direction * offset)
@@ -102,9 +109,8 @@ class PacketTraffic(effects.PacketTraffic, Animation[PacketTrafficState]):
             state.directions.append(direction)
             state.color_indexes.append(0)
             state.is_acknowledgement.append(True)
-        state.spawn_credit += self.packet_rate * dt
-        while state.spawn_credit >= 1:
-            state.spawn_credit -= 1
+        state.spawn_credit = remainder
+        for _ in range(count):
             direction = numerical.packet_direction(self.direction, state.generator)
             state.positions.append(-1.0 if direction > 0 else float(device.led_count))
             state.lengths.append(

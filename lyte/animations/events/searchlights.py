@@ -11,13 +11,7 @@ from ufor import effects
 from ... import animation
 from ...animation import Family
 from .. import validators
-from ..colors import RGB, scale_color
-
-SEARCHLIGHT_COLORS: tuple[RGB, ...] = (
-    (60, 179, 113),
-    (147, 112, 219),
-    (199, 21, 133),
-)
+from ..colors import scale_color
 
 
 class SearchlightsState(animation.State):
@@ -36,13 +30,12 @@ class Searchlights(effects.Searchlights, animation.Animation[SearchlightsState])
             self.start,
             validators.resolve_end(device.led_count, self.end),
         )
+        size = validators.span_size(device.led_count, self.start, self.end)
         return SearchlightsState(
             directions=[1, 1, 1],
             random=random.Random(self.seed),
-            steps=[1, 1, 1],
-            tail=validators.bounded_tail(
-                self.tail, validators.span_size(device.led_count, self.start, self.end)
-            ),
+            steps=[min(1, size - 1)] * 3,
+            tail=validators.bounded_tail(self.tail, size),
         )
 
     def render(
@@ -51,17 +44,20 @@ class Searchlights(effects.Searchlights, animation.Animation[SearchlightsState])
         frame = np.zeros((device.led_count, 3), dtype=np.float32)
         end = validators.resolve_end(device.led_count, self.end)
         fade = 256 / state.tail
+        segment = frame[self.start : end + 1]
         for i in range(3):
-            position = self.start + state.steps[i]
+            position = state.steps[i]
             color = self.colors[i]
-            blend_float_color(frame, position, color)
+            blend_float_color(segment, position, color)
             for j in range(1, state.tail):
                 scaled = scale_color(color, round(255 - fade * j))
-                blend_float_color(frame, position - j, scaled)
-                blend_float_color(frame, position + j, scaled)
-            if position >= end:
+                blend_float_color(segment, position - j, scaled)
+                blend_float_color(segment, position + j, scaled)
+            if len(segment) == 1:
+                continue
+            if position >= len(segment) - 1:
                 state.directions[i] = -1
-            elif position <= self.start:
+            elif position <= 0:
                 state.directions[i] = 1
             if state.random.random() > i * 0.05:
                 state.steps[i] += state.directions[i]

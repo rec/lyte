@@ -171,13 +171,24 @@ class InstallationPlayback:
             self.queued_name = names[(names.index(current) + 1) % len(names)]
             self.queued_duration = 0.0
         else:
+            if message.type not in (
+                'note_on',
+                'note_off',
+                'control_change',
+                'pitchwheel',
+            ):
+                return
+            previous = self.performance.model_copy()
             self.performance.receive(message)
+            restart = message.type == 'note_on' and bool(message.velocity)
+            if not restart and self.performance == previous:
+                return
             for active in [self.active, self.outgoing]:
                 if active is None:
                     continue
                 active.apply_performance(
                     self.performance,
-                    restart=message.type == 'note_on' and bool(message.velocity),
+                    restart=restart,
                 )
         self.revision += 1
 
@@ -192,7 +203,12 @@ class InstallationPlayback:
 
     def render(self, now: float) -> list[tuple[str, NDArray[np.uint8]]]:
         if self.recorder is not None:
-            self.recorder.delivery(now, self.led_counts, self.schedule_level)
+            self.recorder.save(
+                self.recorder.capture(now, self.led_counts, self.schedule_level)
+            )
+        return self.render_frame(now)
+
+    def render_frame(self, now: float) -> list[tuple[str, NDArray[np.uint8]]]:
         if self.queued_name is not None:
             name = self.queued_name
             self.queued_name = None
@@ -358,7 +374,11 @@ class ActiveAnimation:
                     0, tick - binding.prepared.tick
                 )
                 while binding.prepared.tick <= tick:
-                    binding.frame = binding.prepared.byte_frame(wired=True)
+                    try:
+                        binding.frame = binding.prepared.byte_frame(wired=True)
+                    except (OSError, RuntimeError, ValueError):
+                        self.apply_performance(self.performance, restart=True)
+                        raise
                 assert binding.frame is not None
                 source = binding.frame
             else:

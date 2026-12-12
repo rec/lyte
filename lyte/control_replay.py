@@ -25,13 +25,13 @@ class ControlReplay:
             raise
 
     def advance(self) -> None:
+        self.next_delivery = None
         line = self.stream.readline()
         if not line:
             raise ValueError('control recording is incomplete: missing end marker')
         if json.loads(line) == {'kind': 'end'}:
             if self.stream.read(1):
                 raise ValueError('control recording has data after its end marker')
-            self.next_delivery = None
             return
         delivery = Delivery.model_validate_json(line)
         if self.previous_time is not None and delivery.at < self.previous_time:
@@ -40,7 +40,7 @@ class ControlReplay:
         self.next_delivery = delivery
 
     def apply(self, playback: InstallationPlayback) -> float | None:
-        delivery = self.next_delivery
+        delivery, self.next_delivery = self.next_delivery, None
         if delivery is None:
             return None
         if set(delivery.string_counts) != set(playback.led_counts):

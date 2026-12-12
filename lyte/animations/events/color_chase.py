@@ -30,10 +30,7 @@ class ColorChase(effects.ColorChase, Animation[ColorChaseState]):
         color = float_color_from_rgb(self.color)
         end = validators.resolve_end(device.led_count, self.end)
         position = self.start + state.position
-        for i in range(self.width):
-            index = position + i
-            if self.start <= index <= end:
-                frame[index] = color
+        frame[position : min(position + self.width, end + 1)] = color
         state.position = validators.advance_position(
             self.start, end, state.position, self.step
         )

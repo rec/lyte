@@ -13,6 +13,8 @@ from typing import Annotated, Literal
 import tyro
 from reccy.runtime import logging
 
+from .exports import publish_text
+
 LOGGER = logging.get_logger(__name__)
 _SOURCE_FILES = {
     'presets': 'presets.json',
@@ -232,15 +234,19 @@ def _read_source_documents(path: Path) -> tuple[dict[str, object], dict[str, str
     raw: dict[str, object] = {}
     hashes: dict[str, str] = {}
     metadata_path = path / 'metadata.json'
-    metadata = _read_json_object(metadata_path) if metadata_path.exists() else None
+    metadata = None
+    if metadata_path.exists():
+        metadata, metadata_hash = _read_json_value(metadata_path)
+        if not isinstance(metadata, dict):
+            raise WledError(f'{metadata_path}: expected a JSON object')
     for name, filename in _SOURCE_FILES.items():
         source = path / filename
         if source.exists():
-            raw[name] = _without_network_identity(_read_json_value(source))
-            hashes[filename] = _sha256(source)
+            value, hashes[filename] = _read_json_value(source)
+            raw[name] = _without_network_identity(value)
         elif metadata is not None and name in metadata:
             raw[name] = _without_network_identity(metadata[name])
-            hashes['metadata.json'] = _sha256(metadata_path)
+            hashes['metadata.json'] = metadata_hash
         else:
             raise WledError(
                 f'{path}: missing {filename} or metadata.json field {name!r}'
@@ -495,17 +501,17 @@ def _string(value: object) -> str | None:
 
 
 def _read_json_object(path: Path) -> dict[str, object]:
-    value = _read_json_value(path)
+    value, _ = _read_json_value(path)
     if not isinstance(value, dict):
         raise WledError(f'{path}: expected a JSON object')
     return value
 
 
-def _read_json_value(path: Path) -> object:
+def _read_json_value(path: Path) -> tuple[object, str]:
     try:
-        with path.open() as source:
-            return json.load(source)
-    except (OSError, json.JSONDecodeError) as error:
+        data = path.read_bytes()
+        return json.loads(data), hashlib.sha256(data).hexdigest()
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
         raise WledError(f'{path}: {error}') from error
 
 
@@ -523,17 +529,10 @@ def _without_network_identity(value: object) -> object:
 
 
 def _write_json(path: Path, value: object) -> None:
-    with TemporaryDirectory(prefix='.lyte-wled-file-', dir=path.parent) as directory:
-        staged = Path(directory) / path.name
-        staged.write_text(json.dumps(value, indent=2, sort_keys=True) + '\n')
-        try:
-            path.hardlink_to(staged)
-        except FileExistsError as error:
-            raise WledError(f'{path}: refusing to overwrite existing file') from error
-
-
-def _sha256(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    try:
+        publish_text(path, json.dumps(value, indent=2, sort_keys=True) + '\n')
+    except FileExistsError as error:
+        raise WledError(f'{path}: refusing to overwrite existing file') from error
 
 
 def _safe_name(value: str) -> str:

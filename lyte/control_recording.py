@@ -2,6 +2,7 @@
 
 from hashlib import sha256
 from pathlib import Path
+from threading import Lock
 from typing import Annotated, Literal, TextIO
 
 import mido
@@ -14,6 +15,7 @@ from ufor.library import Library
 from .installation_config import InstallationFile
 
 LOGGER = logging.get_logger(__name__)
+MAX_PENDING_INPUTS = 4096
 
 
 class RecordingHeader(BaseModel, frozen=True):
@@ -34,6 +36,7 @@ class ControlRecorder:
         self.path = path
         self.stream: TextIO | None = None
         self.error: str | None = None
+        self._lock = Lock()
         self.pending: list[MidiEvent | rpc.Request] = []
         self.tick = 0
         self.ordinal = 0
@@ -53,7 +56,7 @@ class ControlRecorder:
     def midi(self, message: mido.Message) -> None:
         if self.error is not None:
             return
-        self.pending.append(
+        self._append(
             MidiEvent(tick=self.tick, ordinal=self.ordinal, data=message.bytes())
         )
         self.ordinal += 1
@@ -61,26 +64,48 @@ class ControlRecorder:
     def command(self, command: str, params: dict[str, object]) -> None:
         if self.error is not None:
             return
-        self.pending.append(rpc.Request(command=command, params=params))
+        self._append(rpc.Request(command=command, params=params))
 
-    def delivery(
+    def _append(self, event: MidiEvent | rpc.Request) -> None:
+        with self._lock:
+            if self.error is not None:
+                return
+            if len(self.pending) < MAX_PENDING_INPUTS:
+                self.pending.append(event)
+                return
+            self.error = (
+                f'Recording exceeded {MAX_PENDING_INPUTS} inputs between deliveries'
+            )
+            self.pending.clear()
+        LOGGER.error(self.error)
+
+    def capture(
         self, now: float, counts: dict[str, int], schedule_level: float
-    ) -> None:
-        if self.error is not None:
-            return
+    ) -> Delivery | None:
+        if self.error is not None or self.stream is None:
+            return None
+        inputs, self.pending = self.pending, []
+        self.tick += 1
         try:
-            self.write(
-                Delivery(
-                    at=now,
-                    string_counts=counts,
-                    inputs=self.pending,
-                    schedule_level=schedule_level,
-                ).model_dump_json()
+            return Delivery(
+                at=now,
+                string_counts=counts,
+                inputs=inputs,
+                schedule_level=schedule_level,
             )
         except ValueError as error:
-            self.fail(error)
-        self.pending = []
-        self.tick += 1
+            self.error = str(error)
+            LOGGER.error(f'Control recording stopped: {error}')
+            return None
+
+    def save(self, delivery: Delivery | None) -> None:
+        if self.error is not None:
+            self.close()
+        elif delivery is not None:
+            try:
+                self.write(delivery.model_dump_json())
+            except ValueError as error:
+                self.fail(error)
 
     def write(self, line: str) -> None:
         if self.stream is None:
@@ -92,7 +117,9 @@ class ControlRecorder:
             self.fail(error)
 
     def close(self) -> None:
-        self.write('{"kind":"end"}')
+        if self.error is None:
+            self.write('{"kind":"end"}')
+        self.pending.clear()
         if self.stream is None:
             return
         try:
@@ -105,8 +132,9 @@ class ControlRecorder:
     def fail(self, error: OSError | ValueError) -> None:
         if self.error is None:
             LOGGER.error(f'Control recording stopped: {error}')
-        self.error = self.error or str(error)
-        self.pending.clear()
+        with self._lock:
+            self.error = self.error or str(error)
+            self.pending.clear()
         if self.stream is not None:
             try:
                 self.stream.close()

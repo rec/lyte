@@ -9,7 +9,6 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import cached_property
-from itertools import islice
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -157,32 +156,40 @@ def assign_twinkly_devices(
         name: [device for device in devices if selector.matches(device.device)]
         for name, selector in selectors.items()
     }
-    solutions: list[dict[str, DiscoveredTwinkly]] = []
 
-    def search(remaining: list[str], chosen: dict[str, DiscoveredTwinkly]) -> None:
-        if len(solutions) == 2:
-            return
-        if not remaining:
-            solutions.append(chosen)
-            return
-        name = min(remaining, key=lambda item: len(matches[item]))
-        for device in matches[name]:
-            if device not in chosen.values():
-                search(
-                    [item for item in remaining if item != name],
-                    chosen | {name: device},
-                )
+    def matching(
+        exclude: tuple[str, str] | None = None,
+    ) -> dict[str, DiscoveredTwinkly] | None:
+        owners: dict[str, str] = {}
+        selected: dict[str, DiscoveredTwinkly] = {}
 
-    search(list(selectors), {})
-    if len(solutions) != 1:
-        if not solutions:
-            unmatched = [name for name, value in matches.items() if not value]
-            detail = ', '.join(unmatched) if unmatched else 'selectors'
-            raise installation_config.InstallationFileError(
-                f'could not assign Twinkly strings: {detail}'
-            )
+        def assign(name: str, seen: set[str]) -> bool:
+            for device in matches[name]:
+                host = device.host
+                if host in seen or (name, host) == exclude:
+                    continue
+                seen.add(host)
+                if host not in owners or assign(owners[host], seen):
+                    owners[host] = name
+                    selected[name] = device
+                    return True
+            return False
+
+        for name in sorted(matches, key=lambda n: len(matches[n])):
+            if not assign(name, set()):
+                return None
+        return selected
+
+    result = matching() if len(selectors) <= len({d.host for d in devices}) else None
+    if result is None:
+        unmatched = [n for n, m in matches.items() if not m]
+        detail = ', '.join(unmatched) if unmatched else 'selectors'
+        raise installation_config.InstallationFileError(
+            f'could not assign Twinkly strings: {detail}'
+        )
+    if any(matching((n, d.host)) is not None for n, d in result.items()):
         raise AmbiguousAssignmentError('Twinkly device assignment is ambiguous')
-    return solutions[0]
+    return result
 
 
 class TwinklyOutput:
@@ -248,8 +255,6 @@ class TwinklyOutput:
             if self.socket is not None:
                 self.socket.close()
                 self.socket = None
-            if self.status.state != 'failed':
-                self.status.state = 'stopped'
 
     def _connected(self, host: str, mac: str | None) -> None:
         self.status.host = host
@@ -344,6 +349,8 @@ class InstallationService(Reccy):
     _midi_error: str | None = PrivateAttr(default=None)
     _stop_requested: threading.Event = PrivateAttr(default_factory=threading.Event)
     _lock: threading.RLock = PrivateAttr(default_factory=threading.RLock)
+    _strings: dict[str, StringStatus] = PrivateAttr(default_factory=dict)
+    _artnet: ArtNetStatus | None = PrivateAttr(default=None)
     _delivery: DeliveryTiming | None = PrivateAttr(default=None)
     _render_error: str | None = PrivateAttr(default=None)
     _status_error: str | None = PrivateAttr(default=None)
@@ -390,13 +397,28 @@ class InstallationService(Reccy):
             if request.command == 'stop':
                 self._stop_requested.set()
                 return 'ok'
+            if self._stop_requested.is_set():
+                return ipc.Error(type='error', message='installation is stopping')
             result = self.playback.command(request.command, request.params)
-            if not isinstance(result, ipc.Error):
-                self.publish_status()
-            return result
+        if not isinstance(result, ipc.Error):
+            self.publish_status()
+        return result
+
+    def _snapshot_outputs(self, delivery: DeliveryTiming | None = None) -> None:
+        with self._lock:
+            self._strings = {n: o.status.model_copy() for n, o in self.outputs.items()}
+            self._artnet = (
+                self.artnet_output.status.model_copy(deep=True)
+                if self.artnet_output
+                else None
+            )
+            if delivery is not None:
+                self._delivery = delivery.model_copy()
 
     def status_snapshot(self) -> InstallationStatus:
         with self._lock:
+            if not self._strings and self.outputs:
+                self._snapshot_outputs()
             active = None if self.playback.active is None else self.playback.active.name
             bindings = (
                 {}
@@ -405,10 +427,11 @@ class InstallationService(Reccy):
             )
             return InstallationStatus(
                 schedule=self._schedule_status,
-                artnet=self.artnet_output.status if self.artnet_output else None,
+                artnet=self._artnet,
                 fixtures=self.playback.fixtures.values,
                 recording=self.playback.recorder is not None
-                and self.playback.recorder.stream is not None,
+                and self.playback.recorder.stream is not None
+                and self.playback.recorder.error is None,
                 recording_path=str(self.playback.recorder.path)
                 if self.playback.recorder
                 else None,
@@ -432,7 +455,7 @@ class InstallationService(Reccy):
                 queued_animation=self.playback.queued_name,
                 selection_error=self.playback.selection_error,
                 blackout=self.playback.blackout,
-                strings={name: output.status for name, output in self.outputs.items()},
+                strings=self._strings,
                 bindings=bindings,
                 midi_connected=self._midi_connected,
                 midi_error=self._midi_error,
@@ -445,7 +468,7 @@ class InstallationService(Reccy):
                     if self.playback.active_test is None
                     else self.playback.active_test.command
                 ),
-            )
+            ).model_copy(deep=True)
 
     def run(
         self, duration: float | None = None, record_input: Path | None = None
@@ -456,6 +479,7 @@ class InstallationService(Reccy):
         if record_input is not None:
             self.playback.recorder = ControlRecorder(record_input)
             self.playback.recorder.start(self.config, self.library)
+        self._snapshot_outputs()
         opened: list[TwinklyOutput | WledOutput] = []
         try:
             self.start()
@@ -468,6 +492,7 @@ class InstallationService(Reccy):
                     ready = output.open(setup_deadline)
                 else:
                     ready = output.open()
+                self._snapshot_outputs()
                 if ready:
                     opened.append(output)
                 else:
@@ -479,19 +504,18 @@ class InstallationService(Reccy):
             next_frame = first_frame
             frame_index = 0
             deadline = None if duration is None else next_frame + duration
-            self._delivery = DeliveryTiming(
-                scheduled_interval_seconds=1 / self.config.fps
-            )
+            delivery = DeliveryTiming(scheduled_interval_seconds=1 / self.config.fps)
             previous_frame: float | None = None
             while not self._stop_requested.is_set():
                 now = time.monotonic()
                 if deadline is not None and now >= deadline:
                     break
                 if now < next_frame:
-                    time.sleep(next_frame - now)
+                    wake = next_frame if deadline is None else min(next_frame, deadline)
+                    self._stop_requested.wait(wake - now)
                     continue
                 self._process_midi(now)
-                self._delivery.record(
+                delivery.record(
                     None if previous_frame is None else now - previous_frame,
                     now - next_frame,
                 )
@@ -509,25 +533,37 @@ class InstallationService(Reccy):
                     self._render_error = None
                 if self._render_error != previous_error:
                     self.publish_status()
+                failures = delivery.output_failures
+                recovered = False
+                errors: list[str] = []
                 for name, frame in frames:
                     output = self.outputs[name]
                     started = time.perf_counter()
                     try:
-                        if not output.send(self.playback.active.name, frame):
-                            self._delivery.output_failures += 1
-                            self.publish_status()
+                        recovering = (
+                            output.status.state
+                            == realtime.PlaybackConnectionState.RECOVERING
+                        )
+                        if output.send(self.playback.active.name, frame):
+                            recovered |= recovering
+                        elif not recovering:
+                            delivery.output_failures += 1
                     except (OSError, RuntimeError, ValueError) as error:
-                        self._delivery.output_failures += 1
+                        delivery.output_failures += 1
                         output.record_failure(str(error))
-                        self.publish_error(f'{name}: output failed: {error}')
+                        errors.append(f'{name}: output failed: {error}')
                     finally:
-                        self._delivery.output_seconds += time.perf_counter() - started
+                        delivery.output_seconds += time.perf_counter() - started
                 if self.artnet_output is not None:
                     started = time.perf_counter()
                     if not self.artnet_output.send(self.playback.dmx_frames):
-                        self._delivery.output_failures += 1
-                        self.publish_status()
-                    self._delivery.output_seconds += time.perf_counter() - started
+                        delivery.output_failures += 1
+                    delivery.output_seconds += time.perf_counter() - started
+                self._snapshot_outputs(delivery)
+                for message in errors:
+                    self.publish_error(message)
+                if (delivery.output_failures != failures or recovered) and not errors:
+                    self.publish_status()
                 frame_index = max(
                     frame_index + 1,
                     int((now - first_frame) * self.config.fps) + 1,
@@ -536,6 +572,8 @@ class InstallationService(Reccy):
         except KeyboardInterrupt:
             LOGGER.info('[installation] Interrupted.')
         finally:
+            with self._lock:
+                self._stop_requested.set()
             if self.playback.recorder is not None:
                 try:
                     self.playback.recorder.close()
@@ -580,6 +618,7 @@ class InstallationService(Reccy):
                                 )
                                 LOGGER.info(f'[shutdown] {name}: {state}')
             finally:
+                self._snapshot_outputs()
                 try:
                     self.close()
                 except (OSError, RuntimeError, ValueError) as error:
@@ -587,38 +626,42 @@ class InstallationService(Reccy):
         return 0
 
     def render(self, now: float) -> list[tuple[str, NDArray[np.uint8]]]:
-        with self._lock:
-            schedule_changed = False
-            if self.scheduler is not None:
-                scheduled = self.scheduler.evaluate(datetime.now(UTC))
-                previous = self._schedule_status
-                schedule_changed = previous is None or (
-                    scheduled.phase != previous.phase
-                    or scheduled.starts_at != previous.starts_at
-                    or scheduled.error != previous.error
+        recorder = self.playback.recorder
+        recording_error = recorder.error if recorder is not None else None
+        delivery = None
+        try:
+            with self._lock:
+                schedule_changed = False
+                if self.scheduler is not None:
+                    scheduled = self.scheduler.evaluate(datetime.now(UTC))
+                    previous = self._schedule_status
+                    schedule_changed = previous is None or (
+                        scheduled.phase != previous.phase
+                        or scheduled.starts_at != previous.starts_at
+                        or scheduled.error != previous.error
+                    )
+                    self._schedule_status = scheduled
+                    self.playback.schedule_level = scheduled.level
+                    if schedule_changed and scheduled.error:
+                        LOGGER.error(f'Daily schedule: {scheduled.error}')
+                self.playback.led_counts.update(
+                    {n: o.led_count for n, o in self.outputs.items()}
                 )
-                self._schedule_status = scheduled
-                self.playback.schedule_level = scheduled.level
-                if schedule_changed and scheduled.error:
-                    LOGGER.error(f'Daily schedule: {scheduled.error}')
-            self.playback.led_counts.update(
-                {n: o.led_count for n, o in self.outputs.items()}
-            )
-            revision = self.playback.revision
-            recording_error = (
-                self.playback.recorder.error if self.playback.recorder else None
-            )
-            frames = self.playback.render(now)
-            if (
-                schedule_changed
-                or self.playback.revision != revision
-                or (
-                    self.playback.recorder is not None
-                    and self.playback.recorder.error != recording_error
-                )
-            ):
-                self.publish_status()
-            return frames
+                revision = self.playback.revision
+                if recorder is not None:
+                    delivery = recorder.capture(
+                        now, self.playback.led_counts, self.playback.schedule_level
+                    )
+                frames = self.playback.render_frame(now)
+                changed = schedule_changed or self.playback.revision != revision
+        finally:
+            if recorder is not None:
+                recorder.save(delivery)
+                if recorder.error != recording_error:
+                    self.publish_status()
+        if changed:
+            self.publish_status()
+        return frames
 
     def _process_midi(self, now: float) -> None:
         if self.config.midi is None:
@@ -633,29 +676,35 @@ class InstallationService(Reccy):
                 self._set_midi_status(False, str(error))
                 return
             self._set_midi_status(True, None)
-        handled = False
         try:
-            for message in islice(
-                input_messages(self._midi_port, self.config.midi),
-                MAX_MIDI_MESSAGES_PER_FRAME,
-            ):
-                with self._lock:
-                    self.playback.receive_midi(message)
-                handled = True
+            messages = list(
+                input_messages(
+                    self._midi_port, self.config.midi, MAX_MIDI_MESSAGES_PER_FRAME
+                )
+            )
         except (OSError, ValueError) as error:
             self._close_midi()
             self._next_midi_open_at = now + 1
             with self._lock:
                 self.playback.reset_midi()
             self._set_midi_status(False, str(error))
-        else:
-            if handled:
-                self.publish_status()
+            return
+        with self._lock:
+            revision = self.playback.revision
+            for message in messages:
+                try:
+                    self.playback.receive_midi(message)
+                except (OSError, ValueError) as error:
+                    LOGGER.error(f'MIDI playback failed: {error}')
+            changed = self.playback.revision != revision
+        if changed:
+            self.publish_status()
 
     def _set_midi_status(self, connected: bool, error: str | None) -> None:
-        changed = self._midi_connected != connected or self._midi_error != error
-        self._midi_connected = connected
-        self._midi_error = error
+        with self._lock:
+            changed = self._midi_connected != connected or self._midi_error != error
+            self._midi_connected = connected
+            self._midi_error = error
         if changed:
             self.publish_status()
 
@@ -710,6 +759,7 @@ def discover_assignments(
                 continue
             device = diagnostic.TwinklyDeviceInfo.from_gestalt(gestalt)
             identity = device.mac or found.device_id or found.ip_address
+            observed = {k: v for k, v in observed.items() if v.host != found.ip_address}
             observed[identity.casefold()] = DiscoveredTwinkly(found.ip_address, device)
             LOGGER.info(f'[discovered] {found.ip_address}: {_describe_device(device)}')
         try:

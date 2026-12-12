@@ -32,6 +32,24 @@ from lyte.animations.simulations import (
 
 
 @pytest.mark.parametrize(
+    'effect',
+    [
+        expanding_ripples.ExpandingRipples(speed=2**64),
+        packet_traffic.PacketTraffic(speed=2**64),
+        cellular_automaton.CellularAutomaton(speed=2**64),
+    ],
+)
+def test_excessive_tick_work_fails_before_advancing(
+    effect: animation.Animation,
+) -> None:
+    device = animation.Device(led_count=4)
+    state = effect.initial_state(device)
+    with pytest.raises(ValueError, match='4096'):
+        effect.render(device, state)
+    assert state.frame == 0
+
+
+@pytest.mark.parametrize(
     'factory',
     [
         fire_and_embers.FireAndEmbers,

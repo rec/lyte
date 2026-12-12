@@ -1,4 +1,4 @@
-"""Synchronous Twinkly output track."""
+"""Twinkly frame delivery with independent health checks and recovery."""
 
 from __future__ import annotations
 
@@ -7,10 +7,11 @@ import socket
 import threading
 import time
 from collections.abc import Callable
+from concurrent.futures import Future, ThreadPoolExecutor
 
 import numpy as np
 from numpy.typing import NDArray
-from pydantic import BaseModel, ConfigDict, Field, SkipValidation
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, SkipValidation
 from reccy.runtime import logging
 from tinkly.client import TwinklyClient
 
@@ -79,6 +80,15 @@ class TwinklyTrack(BaseModel):
         default_factory=realtime.PlaybackConnection
     )
 
+    _worker: ThreadPoolExecutor = PrivateAttr(
+        default_factory=lambda: ThreadPoolExecutor(max_workers=1)
+    )
+    _probe: Future[bool] | None = PrivateAttr(default=None)
+    _recovery: Future[tuple[str, int] | None] | None = PrivateAttr(default=None)
+    _next_retry: float = PrivateAttr(default=0)
+    _cancel: threading.Event = PrivateAttr(default_factory=threading.Event)
+    _verified: bool = PrivateAttr(default=False)
+
     def prepare(self, deadline: float | None = None) -> bool:
         self._set_connection_state(realtime.PlaybackConnectionState.CONNECTING)
         led_count = realtime.read_led_count(
@@ -91,6 +101,13 @@ class TwinklyTrack(BaseModel):
         )
         if led_count is None:
             return False
+        if self.expected_mac is not None and self.client.mac != self.expected_mac:
+            LOGGER.error(
+                f'[failed] {self.host} does not match expected MAC {self.expected_mac}'
+            )
+            return False
+        self.expected_mac = self.client.mac
+        self._verified = True
         self.device = animation.Device(led_count=led_count)
         self._warn_if_scaling()
         if not realtime.prepare_device(
@@ -108,10 +125,14 @@ class TwinklyTrack(BaseModel):
         return True
 
     def close(self) -> None:
+        self._cancel.set()
+        self._worker.shutdown(wait=True, cancel_futures=True)
+        if not self._verified:
+            return
         deadline = time.monotonic() + BLACKOUT_TIMEOUT
         self.connection.finish_blackout(
             realtime.turn_off_streaming_device(
-                self.client, self.retry, self.host, deadline
+                self.client, self.retry, self.client.host, deadline
             )
         )
         self._notify_connection_state()
@@ -127,6 +148,7 @@ class TwinklyTrack(BaseModel):
         frame_delay = 1 / fps
         stop_at = None if duration is None else time.monotonic() + duration
         report = FrameDeadlineReport()
+        recovery_started: float | None = None
         LOGGER.info(f'[output] Streaming {name} frames at {fps:g} FPS')
         with socket.socket(
             socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP
@@ -136,20 +158,29 @@ class TwinklyTrack(BaseModel):
                     if self.stop_event is not None and self.stop_event.is_set():
                         return
                     started_at = time.monotonic()
-                    if not self._check_health(started_at):
-                        continue
-                    if before_frame is not None:
-                        before_frame()
-                    frame = self._device_frame(render_frame())
-                    recovery_duration = self._send_frame(name, frame, output)
-                    elapsed = time.monotonic() - started_at
-                    report.record_frame(elapsed, frame_delay)
-                    if recovery_duration is not None:
-                        report.record_recovery(recovery_duration)
-                        continue
+                    if self._check_health(started_at):
+                        if recovery_started is not None:
+                            report.record_recovery(started_at - recovery_started)
+                            recovery_started = None
+                        if before_frame is not None:
+                            before_frame()
+                        frame = self._device_frame(render_frame())
+                        if not self._send_frame(name, frame, output):
+                            recovery_started = started_at
+                        elapsed = time.monotonic() - started_at
+                        report.record_frame(elapsed, frame_delay)
+                    else:
+                        if recovery_started is None:
+                            recovery_started = started_at
+                        elapsed = 0.0
                     remaining = frame_delay - elapsed
+                    if stop_at is not None:
+                        remaining = min(remaining, stop_at - started_at - elapsed)
                     if remaining > 0:
-                        time.sleep(remaining)
+                        if self.stop_event is None:
+                            time.sleep(remaining)
+                        elif self.stop_event.wait(remaining):
+                            return
             finally:
                 report.log_report(name, fps)
 
@@ -161,27 +192,54 @@ class TwinklyTrack(BaseModel):
     ) -> bool:
         if not self._check_health(time.monotonic()):
             return False
-        return self._send_frame(name, self._device_frame(frame), output) is None
+        return self._send_frame(name, self._device_frame(frame), output)
 
     def _check_health(self, started_at: float) -> bool:
-        if self.last_health_check is None:
+        if self.connection.state == realtime.PlaybackConnectionState.RECOVERING:
+            if self._recovery is None:
+                if started_at >= self._next_retry:
+                    self._start_recovery()
+                return False
+            if not self._recovery.done():
+                return False
+            future, self._recovery = self._recovery, None
+            if (result := future.result()) is None:
+                self._next_retry = started_at + self.retry.delay
+                return False
+            self.host, led_count = result
+            self.device = animation.Device(led_count=led_count)
+            self._warn_if_scaling()
+            self.connection.resume_streaming()
+            self._notify_connection_state()
+            self._notify_device_connected()
+            self._notify_health_check()
             self.last_health_check = started_at
-        elif started_at - self.last_health_check >= HEALTH_CHECK_INTERVAL:
-            if not realtime.probe_streaming_device(
-                self.client,
-                self.retry,
-                self.host,
-                started_at + HEALTH_CHECK_TIMEOUT,
-                self.stop_event,
-            ):
+        if self._probe is not None and self._probe.done():
+            probe, self._probe = self._probe, None
+            if not probe.result():
                 message = f'HTTP health probe to {self.host} failed'
                 LOGGER.error(f'[network] {message}; recovering output.')
                 self._notify_output_failure(message)
-                if self._recover():
-                    self.last_health_check = started_at
+                self._start_recovery()
                 return False
             self._notify_health_check()
+        if self.last_health_check is None:
             self.last_health_check = started_at
+        elif (
+            self._probe is None
+            and started_at - self.last_health_check >= HEALTH_CHECK_INTERVAL
+        ):
+            self.last_health_check = started_at
+            self._probe = self._worker.submit(
+                realtime.probe_streaming_device,
+                TwinklyClient(
+                    host=self.host, mac=self.expected_mac, timeout=self.client.timeout
+                ),
+                self.retry,
+                self.host,
+                started_at + HEALTH_CHECK_TIMEOUT,
+                self.stop_event or self._cancel,
+            )
         return True
 
     def _send_frame(
@@ -189,13 +247,13 @@ class TwinklyTrack(BaseModel):
         name: str,
         frame: NDArray[np.uint8],
         output: socket.socket,
-    ) -> float | None:
+    ) -> bool:
         result = realtime.send_realtime_frame(
             self.client, self.retry, self.host, frame, output
         )
         if result.status is realtime.FrameSendStatus.SENT:
             self._notify_frame_sent()
-            return None
+            return True
         message = result.error or result.status
         LOGGER.error(
             f'[network] {name} frame send to {self.host} failed: '
@@ -204,36 +262,26 @@ class TwinklyTrack(BaseModel):
         self._notify_output_failure(
             f'{name} frame send to {self.host} failed: {message}'
         )
-        recovery_started_at = time.monotonic()
-        recovered = self._recover()
-        recovered_at = time.monotonic()
-        if recovered:
-            self.last_health_check = recovered_at
-        return recovered_at - recovery_started_at
+        self._start_recovery()
+        return False
 
-    def _recover(self) -> bool:
-        self.connection.begin_recovery()
-        self._notify_connection_state()
-        result = realtime.recover_streaming_device(
+    def _start_recovery(self) -> None:
+        if self._probe is not None:
+            self._probe.cancel()
+            self._probe = None
+        if self.connection.state != realtime.PlaybackConnectionState.RECOVERING:
+            self.connection.begin_recovery()
+            self._notify_connection_state()
+        self._recovery = self._worker.submit(
+            realtime.recover_streaming_device,
             self.client,
             self.retry,
-            self.configured_host,
+            self.configured_host or (self.host if self.expected_mac is None else None),
             self.discovery_timeout,
             self.planned_led_count,
             self.expected_mac,
-            self.stop_event,
+            self.stop_event or self._cancel,
         )
-        if result is None:
-            return False
-        host, led_count = result
-        self.host = host
-        self.device = animation.Device(led_count=led_count)
-        self._warn_if_scaling()
-        self.connection.resume_streaming()
-        self._notify_connection_state()
-        self._notify_device_connected()
-        self._notify_health_check()
-        return True
 
     def _device_frame(self, frame: NDArray[np.uint8]) -> NDArray[np.uint8]:
         return animation.validate_byte_rgb_frame(

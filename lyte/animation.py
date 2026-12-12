@@ -150,6 +150,8 @@ def rgb_from_float_color(color: Sequence[float]) -> RGB:
 
 
 def validate_rgb_color(color: Sequence[int]) -> None:
+    if len(color) != 3:
+        raise ValueError('RGB colors require exactly three components')
     for value in color:
         if value < 0 or value > 255:
             raise ValueError('RGB values must be between 0 and 255')

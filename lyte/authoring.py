@@ -34,6 +34,7 @@ from . import (
     reactive_effects,
     show,
 )
+from .authoring_history import DocumentEdit, DocumentHistory
 from .authoring_template import AUTHOR_TEMPLATE
 from .cli_units import Seconds
 from .preview.document import (
@@ -119,21 +120,13 @@ class AuthorAnimation:
         }
 
 
-class DocumentEdit(BaseModel, frozen=True):
-    entry: str
-    output: str
-    before: str
-    after: str
-
-
 class AuthoringSession:
     def __init__(self, library: Library, config: AuthorConfig) -> None:
         self.library = library
         self.config = config
         self.documents: dict[str, str] = {}
         self.original_documents: dict[str, str] = {}
-        self.undo_history: list[DocumentEdit] = []
-        self.redo_history: list[DocumentEdit] = []
+        self.history = DocumentHistory(self._restore_document)
         self.animations = [
             *_author_animations(library, config.light_output),
             *_builtin_animations(),
@@ -185,7 +178,7 @@ class AuthoringSession:
             show.LightProgramSpec(selector=selector, output=self.config.light_output),
         )
         if self.config.audio is not None and prepared.requires_audio:
-            attach_preview_audio(prepared, self.config.audio)
+            prepared.set_audio(self.config.audio, first_frame_only=True)
         preview_frame_count(1, 1, len(prepared.output.layout.lights) * 3)
         frame = animation.byte_light_frame_from_float(prepared.render())
         return {
@@ -371,7 +364,13 @@ class AuthoringSession:
         return self._source_path(self.library.entries[entry_key]).read_text()
 
     def structure_document(
-        self, entry_key: str, output: str, structure: dict[str, object], *, apply: bool
+        self,
+        entry_key: str,
+        output: str,
+        structure: dict[str, object],
+        *,
+        apply: bool,
+        revision: str | None = None,
     ) -> str:
         entry = self.library.entries.get(entry_key)
         if (
@@ -380,9 +379,9 @@ class AuthoringSession:
             or not entry.address.endswith('.toml')
         ):
             raise ValueError('composition editing requires a direct TOML animation')
-        source = self.documents.get(entry_key)
-        if source is None:
-            source = self._source_path(entry).read_text()
+        source = self.source_document(entry_key)
+        if apply and revision != document_revision(source):
+            raise ValueError('Score changed since review. Review changes again.')
         text = authoring_composition.composition_document(
             source, entry.score, structure
         )
@@ -421,46 +420,18 @@ class AuthoringSession:
     def history_state(self) -> dict[str, object]:
         changed = self.changed_documents()
         return {
-            'can_undo': bool(self.undo_history),
-            'can_redo': bool(self.redo_history),
+            'can_undo': bool(self.history.applied),
+            'can_redo': bool(self.history.undone),
             'changed': list(changed),
             'revisions': {k: document_revision(v) for k, v in changed.items()},
         }
 
-    def undo(self) -> None:
-        if not self.undo_history:
-            raise ValueError('There is no edit to undo')
-        edit = self.undo_history[-1]
-        self._restore_document(edit.entry, edit.output, edit.before)
-        self.undo_history.pop()
-        self.redo_history.append(edit)
-
-    def redo(self) -> None:
-        if not self.redo_history:
-            raise ValueError('There is no edit to redo')
-        edit = self.redo_history[-1]
-        self._restore_document(edit.entry, edit.output, edit.after)
-        self.redo_history.pop()
-        self.undo_history.append(edit)
-
     def _apply_document(self, entry_key: str, output: str, text: str) -> str:
-        before = (
-            self.documents[entry_key]
-            if entry_key in self.documents
-            else self._source_path(self.library.entries[entry_key]).read_text()
-        )
-        self._restore_document(entry_key, output, text)
-        self.original_documents.setdefault(entry_key, before)
-        self.undo_history.append(
+        before = self.source_document(entry_key)
+        self.history.apply(
             DocumentEdit(entry=entry_key, output=output, before=before, after=text)
         )
-        while len(self.undo_history) > 1 and (
-            len(self.undo_history) > 100
-            or sum(len(edit.before) + len(edit.after) for edit in self.undo_history)
-            > 32 * 1024 * 1024
-        ):
-            self.undo_history.pop(0)
-        self.redo_history.clear()
+        self.original_documents.setdefault(entry_key, before)
         return text
 
     def _restore_document(self, entry_key: str, output: str, text: str) -> None:

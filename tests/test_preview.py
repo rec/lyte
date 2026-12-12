@@ -15,6 +15,17 @@ from lyte import rendering, show
 from lyte.preview import document
 
 
+def test_preview_preserves_existing_destination(tmp_path: Path) -> None:
+    path = tmp_path / 'input.toml'
+    path.write_text('original')
+    prepared = show.prepare_animation(
+        show.LightProgramSpec(selector='aurora'), Path('examples/library.toml')
+    )
+    with pytest.raises(FileExistsError):
+        document.render_animation_html(prepared, path, duration=0.1)
+    assert path.read_text() == 'original'
+
+
 def preview_data(value: str) -> dict[str, object]:
     start = value.index('const data = ') + len('const data = ')
     end = value.index(';\nconst canvas', start)

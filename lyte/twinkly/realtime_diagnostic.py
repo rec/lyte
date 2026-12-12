@@ -56,7 +56,6 @@ def run_realtime_diagnostic(config: RealtimeDiagnosticConfig) -> int:
     validate_realtime_diagnostic_config(config)
     LOGGER.debug('lyte diagnostic')
     LOGGER.debug('==============================')
-    LOGGER.debug('This script uses only the Python standard library.')
     LOGGER.debug('It will discover a device, authenticate, switch to realtime mode,')
     LOGGER.debug('then send red, green, and blue UDP frames.')
     LOGGER.debug('')

@@ -102,6 +102,15 @@ def test_animation_defaults_are_applied_unless_overridden() -> None:
     assert config.animations['separate'].controls == []
 
 
+def test_duplicate_inherited_controls_are_rejected() -> None:
+    mapping = {'source': 'breath', 'parameter': 'brightness'}
+    with pytest.raises(ValidationError, match='distinct parameters'):
+        installation_config.parse_installation(
+            example_installation()
+            | {'midi': {}, 'animation_defaults': {'controls': [mapping, mapping]}}
+        )
+
+
 def test_midi_controls_map_canonical_and_table_values() -> None:
     performance = runtime_control.MidiPerformance(note=61, velocity=64, breath=32)
 
@@ -418,6 +427,20 @@ def test_assignment_uses_single_remaining_device() -> None:
     assert assignment == {'left': dots, 'right': strings}
 
 
+def test_assignment_requires_distinct_matching_hosts() -> None:
+    dots = discovered('192.168.1.10', product_name='Twinkly Dots')
+    strings = discovered('192.168.1.11', product_name='Twinkly Strings')
+    selectors = {
+        n: installation_config.TwinklySelector(product_name='dots')
+        for n in ('left', 'right')
+    }
+    for devices in ([dots, dots], [dots, strings]):
+        with pytest.raises(
+            installation_config.InstallationFileError, match='could not assign'
+        ):
+            installation.assign_twinkly_devices(selectors, devices)
+
+
 def test_assignment_rejects_indistinguishable_devices() -> None:
     devices = [
         discovered('192.168.1.10', product_name='Twinkly Dots'),
@@ -521,8 +544,9 @@ def test_identification_cannot_extend_the_discovery_deadline(
         )
 
 
+@pytest.mark.parametrize(('fps', 'sent'), [(1, 2), (0.01, 1)])
 def test_playback_duration_starts_after_outputs_open(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, fps: float, sent: int
 ) -> None:
     clock = SimpleNamespace(now=0.0)
 
@@ -540,7 +564,7 @@ def test_playback_duration_starts_after_outputs_open(
     active.render.return_value = [('left', np.zeros((1, 3), dtype=np.uint8))]
     service = installation.InstallationService.model_construct(
         config=installation_config.parse_installation(
-            example_installation() | {'fps': 1}
+            example_installation() | {'fps': fps}
         ),
         library=None,
         outputs={'left': output},
@@ -548,7 +572,7 @@ def test_playback_duration_starts_after_outputs_open(
     )
     service.playback.active = active
     monkeypatch.setattr(installation.time, 'monotonic', lambda: clock.now)
-    monkeypatch.setattr(installation.time, 'sleep', advance)
+    monkeypatch.setattr(service._stop_requested, 'wait', advance)
     monkeypatch.setattr(installation.InstallationService, 'start', lambda self: None)
     monkeypatch.setattr(installation.InstallationService, 'close', lambda self: None)
     monkeypatch.setattr(
@@ -556,7 +580,7 @@ def test_playback_duration_starts_after_outputs_open(
     )
 
     assert service.run(duration=2) == 0
-    assert output.send.call_count == 2
+    assert output.send.call_count == sent
     assert clock.now == 12
 
 
@@ -588,12 +612,12 @@ def test_live_recording_uses_real_delivery_times_without_starting_test_devices(
         config=config, library=library, outputs=outputs, home=tmp_path
     )
     monkeypatch.setattr(installation.time, 'monotonic', lambda: clock.now)
-    monkeypatch.setattr(installation.time, 'sleep', sleep)
+    monkeypatch.setattr(service._stop_requested, 'wait', sleep)
     monkeypatch.setattr(installation, 'open_input', lambda config: Mock())
     monkeypatch.setattr(
         installation,
         'input_messages',
-        lambda port, config: [mido.Message('note_on', note=60, velocity=100)],
+        lambda port, config, limit: [mido.Message('note_on', note=60, velocity=100)],
     )
     monkeypatch.setattr(installation.InstallationService, 'start', lambda self: None)
     monkeypatch.setattr(installation.InstallationService, 'close', lambda self: None)
@@ -642,7 +666,7 @@ def test_render_failure_does_not_end_the_delivery_loop(
     )
     service.playback.active = active
     monkeypatch.setattr(installation.time, 'monotonic', lambda: clock.now)
-    monkeypatch.setattr(installation.time, 'sleep', advance)
+    monkeypatch.setattr(service._stop_requested, 'wait', advance)
     monkeypatch.setattr(installation.InstallationService, 'start', lambda self: None)
     monkeypatch.setattr(installation.InstallationService, 'close', lambda self: None)
     monkeypatch.setattr(
