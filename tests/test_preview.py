@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+import gzip
 import json
 from pathlib import Path
 
@@ -13,6 +14,21 @@ from ufor.time import Rate, Timebase
 
 from lyte import rendering, show
 from lyte.preview import document
+
+
+def test_preview_round_trips_multiple_compression_blocks(tmp_path: Path) -> None:
+    spec = show.LightProgramSpec(selector='aurora')
+    library = Path('examples/library.toml')
+    path = tmp_path / 'aurora.html'
+    document.render_animation_html(
+        show.prepare_animation(spec, library), path, duration=5
+    )
+    reference = show.prepare_animation(spec, library)
+    data = preview_data(path.read_text())
+    assert len(data['frames']) == 100
+    for frame in data['frames']:
+        assert base64.b64decode(frame) == reference.byte_frame().tobytes()
+    assert path.stat().st_size < sum(len(f) for f in data['frames'])
 
 
 def test_preview_preserves_existing_destination(tmp_path: Path) -> None:
@@ -29,10 +45,18 @@ def test_preview_preserves_existing_destination(tmp_path: Path) -> None:
 def preview_data(value: str) -> dict[str, object]:
     start = value.index('const data = ') + len('const data = ')
     end = value.index(';\nconst canvas', start)
-    return json.loads(value[start:end])
+    data = json.loads(value[start:end])
+    pixels = gzip.decompress(base64.b64decode(data.pop('gzip'), validate=True))
+    stride = 3 * len(data['coords'])
+    assert len(pixels) % stride == 0
+    data['frames'] = [
+        base64.b64encode(pixels[i : i + stride]).decode('ascii')
+        for i in range(0, len(pixels), stride)
+    ]
+    return data
 
 
-def test_animation_document_uses_authored_ring_coordinates() -> None:
+def test_animation_document_uses_authored_ring_coordinates(tmp_path: Path) -> None:
     layout = rings([4, 8], [1.0, 2.0])
     value = light_animation.AnimationScore(
         name='rings',
@@ -60,11 +84,11 @@ def test_animation_document_uses_authored_ring_coordinates() -> None:
         library, library.composition('rings'), 'light'
     )
 
-    data = preview_data(
-        document.animation_document(
-            prepared, duration=1, led_size=2.5, name='Concentric rings'
-        )
+    path = tmp_path / 'rings.html'
+    document.render_animation_html(
+        prepared, path, duration=1, led_size=2.5, name='Concentric rings'
     )
+    data = preview_data(path.read_text())
 
     assert data['name'] == 'Concentric rings'
     assert data['coords'] == [light.position for light in layout.lights]
@@ -75,13 +99,17 @@ def test_animation_document_uses_authored_ring_coordinates() -> None:
     assert base64.b64decode(frames[0]) == bytes([1, 2, 3] * 12)
 
 
-def test_preview_retains_native_dimensions_for_selectable_projection() -> None:
+def test_preview_retains_native_dimensions_for_selectable_projection(
+    tmp_path: Path,
+) -> None:
     prepared = show.prepare_animation(
         show.LightProgramSpec(selector='examples:/ripple.toml'),
         Path('examples/library.toml'),
     )
 
-    data = preview_data(document.animation_document(prepared, duration=0.05))
+    path = tmp_path / 'ripple.html'
+    document.render_animation_html(prepared, path, duration=0.05)
+    data = preview_data(path.read_text())
 
     assert data['coords'][0] == [0.0]
     assert data['coords'][-1] == [124.0]
@@ -93,7 +121,7 @@ def test_preview_size_limit_rejects_work_before_rendering() -> None:
         Path('examples/library.toml'),
     )
     with pytest.raises(ValueError, match='preview exceeds'):
-        document.encoded_frames(prepared, 100000)
+        document.preview_frames(prepared, 100000)
     assert prepared.tick == 0
 
 

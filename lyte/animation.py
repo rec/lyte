@@ -134,8 +134,10 @@ def byte_light_frame_from_float(frame: NDArray[np.float32]) -> NDArray[np.uint8]
         raise ValueError('Float light frames must be two-dimensional')
     if not np.isfinite(frame).all():
         raise ValueError('Float light frames must contain only finite values')
-    encoded = np.rint(np.clip(frame, 0.0, 1.0) * 255).astype(np.uint8)
-    return np.ascontiguousarray(encoded)
+    scaled = np.clip(frame, 0.0, 1.0)
+    scaled *= 255
+    np.rint(scaled, out=scaled)
+    return scaled.astype(np.uint8, order='C')
 
 
 def float_color_from_rgb(color: Sequence[int]) -> FloatRGB:

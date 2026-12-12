@@ -123,7 +123,9 @@ overrides, and `--light-output` chooses the score's named light output. lyte log
 library diagnostics. A missing or incompatible score, output, parameter, or
 wiring order fails during preparation, before hardware opens.
 
-`lyte preview` uses the layout's authored coordinates. `lyte render` produces
+`lyte preview` uses the layout's authored coordinates. Open the standalone
+HTML file in a browser with gzip support through `DecompressionStream`.
+The preview works offline. `lyte render` produces
 an MP4 for one or more selected scores; it requires `ffmpeg` on `PATH`.
 Movies default to grid mode. Use `--projection xy` (or `xz`, `yz`) for authored
 positions, with `--width`, `--height`, `--zoom`, and `--led-size`. HTML previews

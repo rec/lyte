@@ -326,6 +326,11 @@ const save=document.getElementById('save');
 const saveStatus=document.getElementById('save-status');
 let preview=null;
 let frames=[];
+let needsDraw=true;
+function requestDraw(){needsDraw=true;}
+for(const id of ['preview-background','light-size','show-light-names']){
+  document.getElementById(id).addEventListener('input',requestDraw);
+}
 let frame=0;
 let playing=true;
 let lastTime=0;
@@ -631,6 +636,7 @@ async function requestPreview(){
   ;
   clearTimeout(previewTimer);
   preview=null;
+  requestDraw();
   frames=[];
   frame=0;
   frameControl.max=0;
@@ -674,9 +680,11 @@ async function sendPreview(){
       return
     }
     const decoded=result.frames.map(decodeFrame);
+    delete result.frames;
     preview=result;
     if(result.audio){loop.checked=false;}
     frames=decoded;
+    requestDraw();
     frameControl.max=Math.max(0,frames.length-1);
     lastTime=performance.now();
     updateStatus();
@@ -833,10 +841,12 @@ function setFrame(value){
   else{
     frame=value
   }
+  requestDraw();
   frameControl.value=frame;
   updateStatus()
 }
 function resize(){
+  requestDraw();
   layoutCamera=null;
   const scale=devicePixelRatio||1;
   const rect=canvas.getBoundingClientRect();
@@ -884,7 +894,10 @@ function animate(time){
   else{
     lastTime=time
   }
-  draw();
+  if(needsDraw){
+    needsDraw=false;
+    draw();
+  }
   requestAnimationFrame(animate)
 }
 __LYTE_STRUCTURE_SCRIPT__

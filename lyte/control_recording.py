@@ -103,7 +103,8 @@ class ControlRecorder:
             self.close()
         elif delivery is not None:
             try:
-                self.write(delivery.model_dump_json())
+                exclude = {'schedule_level'} if delivery.schedule_level == 1 else None
+                self.write(delivery.model_dump_json(exclude=exclude))
             except ValueError as error:
                 self.fail(error)
 

@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import base64
 import json
+import zlib
+from collections.abc import Iterable, Iterator
 from math import isfinite
 from pathlib import Path
 
-from .. import animation, rendering
+from .. import rendering
 from ..exports import publish_text
 from ..spatial import SpatialView
 from .template import HTML_TEMPLATE
@@ -21,40 +23,26 @@ def render_animation_html(
     zoom: float = 1,
     background: str = '#050506',
 ) -> None:
-    publish_text(
-        path,
-        animation_document(prepared, duration, led_size, name, plane, zoom, background),
-    )
-
-
-def animation_document(
-    prepared: rendering.PreparedAnimation,
-    duration: float = 10.0,
-    led_size: float = 1.0,
-    name: str | None = None,
-    plane: str = 'xy',
-    zoom: float = 1,
-    background: str = '#050506',
-) -> str:
     if duration <= 0:
         raise ValueError('duration must be greater than zero')
     if led_size <= 0:
         raise ValueError('led_size must be greater than zero')
-    if prepared.output.components != ['red', 'green', 'blue']:
-        raise ValueError('HTML preview requires red, green, blue components')
-    payload = {
-        'coords': [p.position for p in prepared.output.layout.lights],
-        'fps': prepared.fps,
-        'audio': prepared.audio is not None,
-        'frames': encoded_frames(prepared, duration),
-    }
     view = SpatialView.model_validate(
         {'plane': plane, 'zoom': zoom, 'led_size': led_size, 'background': background}
     )
-    return preview_document(payload, name or prepared.output.layout.name, view)
+    payload, frames = preview_frames(prepared, duration)
+    publish_text(
+        path,
+        preview_document(payload, frames, name or prepared.output.layout.name, view),
+    )
 
 
-def preview_document(payload: dict[str, object], name: str, view: SpatialView) -> str:
+def preview_document(
+    payload: dict[str, object],
+    frames: Iterable[memoryview],
+    name: str,
+    view: SpatialView,
+) -> Iterator[str]:
     payload = payload | {
         'name': name,
         'ledSize': view.led_size,
@@ -62,10 +50,27 @@ def preview_document(payload: dict[str, object], name: str, view: SpatialView) -
         'zoom': view.zoom,
         'background': view.background,
     }
-    return HTML_TEMPLATE.replace('__LYTE_PREVIEW_DATA__', safe_json(payload))
+    before, _, after = HTML_TEMPLATE.partition('__LYTE_PREVIEW_DATA__')
+    yield before + safe_json(payload)[:-1] + ',"gzip":"'
+    # A gzip stream with a 16 KiB history window keeps small exports inexpensive.
+    compressor = zlib.compressobj(level=1, wbits=16 + 14, memLevel=6)
+    # Only the last base64 block may contain padding.
+    remainder = b''
+    for frame in frames:
+        if block := compressor.compress(frame):
+            block = remainder + block
+            end = len(block) - len(block) % 3
+            yield base64.b64encode(block[:end]).decode('ascii')
+            remainder = block[end:]
+    yield base64.b64encode(remainder + compressor.flush()).decode('ascii')
+    yield '"}' + after
 
 
-def encoded_frames(prepared: rendering.PreparedAnimation, duration: float) -> list[str]:
+def preview_frames(
+    prepared: rendering.PreparedAnimation, duration: float
+) -> tuple[dict[str, object], Iterator[memoryview]]:
+    if prepared.output.components != ['red', 'green', 'blue']:
+        raise ValueError('HTML preview requires red, green, blue components')
     frame_bytes = len(prepared.output.layout.lights) * len(prepared.output.components)
     frame_count = (
         len(prepared.audio.frames)
@@ -74,11 +79,14 @@ def encoded_frames(prepared: rendering.PreparedAnimation, duration: float) -> li
     )
     if frame_count > 10000 or frame_count * frame_bytes > 32 * 1024 * 1024:
         raise ValueError('preview exceeds 10000 frames or 32 MiB of frame data')
-    frames = []
-    for _ in range(frame_count):
-        frame = animation.byte_light_frame_from_float(prepared.render())
-        frames.append(base64.b64encode(memoryview(frame).cast('B')).decode('ascii'))
-    return frames
+    payload: dict[str, object] = {
+        'coords': [p.position for p in prepared.output.layout.lights],
+        'fps': prepared.fps,
+        'audio': prepared.audio is not None,
+    }
+    return payload, (
+        memoryview(prepared.byte_frame()).cast('B') for _ in range(frame_count)
+    )
 
 
 def attach_preview_audio(prepared: rendering.PreparedAnimation, path: Path) -> None:

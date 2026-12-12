@@ -25,6 +25,7 @@ function moveLayoutPoint(position,point,axes,transform){
 }
 function draftPositions(){return layoutDraft?layoutDraft.lights.map(light=>light.position):preview?.coords||[];}
 function updateLayoutStatus(){
+  requestDraw();
   const changed=layoutDraft&&JSON.stringify(draftPositions())!==originalPositions;
   applyLayout.disabled=!layoutEditable||!changed;
   const point=layoutDraft?.lights[selectedLight];
@@ -62,6 +63,7 @@ function coordinateTable(){
   layoutTable.append(table);
 }
 function updateAxes(){
+  requestDraw();
   layoutCamera=null;
   const axes=viewAxes(),names=layoutDraft?.axes||['x','y','z'];
   document.getElementById('axis-labels').textContent=
@@ -128,8 +130,8 @@ async function saveLayout(){
   finally{updateLayoutStatus();}
 }
 projection.onchange=updateAxes;
-zoom.oninput=()=>{layoutCamera=null;};
-document.getElementById('fit-layout').onclick=()=>{zoom.value=1;layoutCamera=null;};
+zoom.oninput=updateAxes;
+document.getElementById('fit-layout').onclick=()=>{zoom.value=1;updateAxes();};
 layoutDetails.ontoggle=coordinateTable;
 applyLayout.onclick=saveLayout;
 document.getElementById('download-preview').onclick=async()=>{

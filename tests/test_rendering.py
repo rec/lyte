@@ -7,7 +7,7 @@ from unittest.mock import patch
 import numpy as np
 import pytest
 from numpy import testing
-from ufor import light_animation
+from ufor import effects, envelope, light_animation, modulation, segments
 from ufor.control import Scope
 from ufor.interface import (
     LightBinding,
@@ -24,6 +24,62 @@ from ufor.preset import PresetScore
 from ufor.time import Rate, Timebase
 
 from lyte import animation, rendering, show
+
+
+def test_time_varying_effect_is_evaluated_at_each_tick() -> None:
+    target = Target(name='animation', parameter='intensity')
+    operation = effects.Aurora(seed=42, speed=0)
+    score = animation_score('ramp', operation, [])
+    body = light_animation.Animation(
+        operation=operation,
+        controls=[
+            light_animation.Control(
+                name='level',
+                curve=envelope.Curve(segments=[segments.Segment(duration=1, to=1)]),
+            )
+        ],
+        modulation=Modulation(
+            parameters=[
+                Parameter(
+                    target=target,
+                    unit=Unit.ratio,
+                    scope=Scope.part,
+                    minimum=0.1,
+                    maximum=2,
+                    default=0.1,
+                )
+            ],
+            sources=[
+                modulation.Source(name='level', scope='part', minimum=0, maximum=1)
+            ],
+            routes=[
+                modulation.Route(
+                    name='ramp',
+                    source='level',
+                    target=target,
+                    operation=modulation.Operation.add,
+                    unit=Unit.ratio,
+                    points=[modulation.Point(input=i, amount=i) for i in (0, 1)],
+                )
+            ],
+        ),
+    )
+    library = Library(
+        [
+            Entry(
+                library='test',
+                address='/ramp.toml',
+                name='ramp',
+                score=score.model_copy(update={'body': body}),
+            )
+        ]
+    )
+    prepared = show.prepare_library_animation(
+        library, show.LightProgramSpec(selector='ramp')
+    )
+    initial = prepared.render()
+    assert initial.any()
+    testing.assert_allclose(prepared.render(), initial * 6, rtol=1e-6)
 
 
 def test_static_effect_reuses_its_renderer() -> None:

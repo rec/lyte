@@ -95,21 +95,16 @@ class FrameRenderer:
             columns, rows = layout
             if columns * rows < led_count:
                 raise ValueError('layout does not have enough cells for the animation')
-        self.led_count = led_count
+        self.device = animation.Device(led_count=led_count)
+        self.columns = columns
+        self.rows = rows
         self.diameter = max(1, round(diameter))
         self.padding = max(0, round(padding))
-        self.shape = shape
         self.background = np.array(parse_color(background_color), dtype=np.uint8)
         self.cell_size = self.diameter + self.padding
         self.width = _even(columns * self.cell_size + self.padding)
         self.height = _even(rows * self.cell_size + self.padding)
-        self.origins = [
-            (
-                self.padding + (index % columns) * self.cell_size,
-                self.padding + (index // columns) * self.cell_size,
-            )
-            for index in range(led_count)
-        ]
+        self.origins: list[tuple[int, int]] | None = None
         if positions is not None:
             view = view or SpatialView()
             self.width, self.height = _even(width), _even(height)
@@ -124,18 +119,35 @@ class FrameRenderer:
             raise RenderError('movie frame exceeds 64 MiB; reduce the image size')
         if self.diameter > 1024:
             raise RenderError('light diameter exceeds 1024 pixels')
-        indexes = np.indices((self.diameter, self.diameter))
-        radius = self.diameter / 2
-        self.circle_mask = (indexes[0] + 0.5 - radius) ** 2 + (
-            indexes[1] + 0.5 - radius
-        ) ** 2 <= radius**2
+        self.circle_mask = None
+        if shape == 'circle':
+            radius = self.diameter / 2
+            squared = (np.arange(self.diameter) + 0.5 - radius) ** 2
+            self.circle_mask = squared[:, None] + squared <= radius**2
 
     def render(self, values: NDArray[np.uint8]) -> NDArray[np.uint8]:
-        animation.validate_byte_rgb_frame(
-            animation.Device(led_count=self.led_count), values
-        )
+        animation.validate_byte_rgb_frame(self.device, values)
         frame = np.empty((self.height, self.width, 3), dtype=np.uint8)
-        frame[:] = self.background
+        if self.background[0] == self.background[1] == self.background[2]:
+            frame.fill(self.background[0])
+        else:
+            frame[:] = self.background
+        if self.origins is None:
+            size = self.cell_size
+            # Split into cell views without the trailing padding or even rounding.
+            cells = frame[: self.rows * size, : self.columns * size].reshape(
+                self.rows, size, self.columns, size, 3
+            )
+            lights = cells[:, self.padding :, :, self.padding :, :]
+            rows, tail = divmod(len(values), self.columns)
+            mask = (
+                True if self.circle_mask is None else self.circle_mask[:, None, :, None]
+            )
+            colors = values[: rows * self.columns].reshape(rows, 1, self.columns, 1, 3)
+            np.copyto(lights[:rows], colors, where=mask)
+            if tail:
+                np.copyto(lights[rows, :, :tail], values[-tail:, None, :], where=mask)
+            return frame
         for color, (left, top) in zip(values, self.origins, strict=True):
             x0, y0 = max(0, left), max(0, top)
             x1, y1 = (
@@ -145,7 +157,7 @@ class FrameRenderer:
             if x1 <= x0 or y1 <= y0:
                 continue
             region = frame[y0:y1, x0:x1]
-            if self.shape == 'circle':
+            if self.circle_mask is not None:
                 region[self.circle_mask[y0 - top : y1 - top, x0 - left : x1 - left]] = (
                     color
                 )
@@ -274,12 +286,12 @@ def render_animation(
             if process.stdin is None:
                 raise RenderError('ffmpeg did not provide a frame input')
             for _ in range(frame_count):
-                lights = animation.byte_light_frame_from_float(prepared.render())
-                frame = renderer.render(lights).tobytes()
+                frame = memoryview(renderer.render(prepared.byte_frame())).cast('B')
                 try:
                     writer.submit(write_encoder_frame, process.stdin, frame).result(
                         timeout=30
                     )
+                    del frame
                 except TimeoutError as error:
                     raise RenderError('ffmpeg stopped reading frames') from error
             process.stdin.close()
@@ -312,7 +324,7 @@ def render_animation(
     return output
 
 
-def write_encoder_frame(stream: IO[bytes], frame: bytes) -> None:
+def write_encoder_frame(stream: IO[bytes], frame: memoryview) -> None:
     stream.write(frame)
     stream.flush()
 

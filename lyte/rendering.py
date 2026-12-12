@@ -10,6 +10,7 @@ from typing import cast
 import numpy as np
 from numpy.typing import NDArray
 from ufor import effects, light_animation
+from ufor.base import Model
 from ufor.composition import Composition
 from ufor.interface import OutputSelection
 from ufor.library import Library
@@ -62,6 +63,8 @@ class PreparedAnimation:
         )
         self.states: dict[str, animation.State] = {}
         self.renderers: dict[str, animation.Animation | PythonAnimationScore] = {}
+        self._static_operations: dict[str, Model] = {}
+        self._devices: dict[str, animation.Device] = {}
         self._descriptions: dict[str, effects.Effect] = {}
         self._last_ticks: dict[str, int] = {}
         self._cache: dict[tuple[str, int], NDArray[np.float32]] = {}
@@ -150,6 +153,7 @@ class PreparedAnimation:
             raise RendererCapabilityError(
                 'parameter update changed the prepared light output'
             )
+        static_operations = self._static_operations.copy()
         for path, part in updated.parts.items():
             score = updated.scores[part.score].score
             previous_part = self.composition.parts[path]
@@ -160,11 +164,13 @@ class PreparedAnimation:
                 continue
             if isinstance(self.renderers.get(path), PythonAnimationScore):
                 continue
-            current_operation = light_animation.operation_at(
-                previous_score.body,
-                Fraction(0),
-                self._local_parameters(previous_score, previous_part.parameters),
-            )
+            current_operation = self._static_operations.get(path)
+            if current_operation is None:
+                current_operation = light_animation.operation_at(
+                    previous_score.body,
+                    Fraction(0),
+                    self._local_parameters(previous_score, previous_part.parameters),
+                )
             next_operation = light_animation.operation_at(
                 score.body,
                 Fraction(0),
@@ -177,7 +183,10 @@ class PreparedAnimation:
                 raise RendererCapabilityError(
                     f'{path}: live built-in effect parameters are construction-only'
                 )
+            if path in static_operations:
+                static_operations[path] = next_operation
         self.composition = updated
+        self._static_operations = static_operations
 
     def _prepare_parts(self) -> None:
         for path, part in self.composition.parts.items():
@@ -188,6 +197,8 @@ class PreparedAnimation:
             operation = light_animation.operation_at(
                 score.body, Fraction(0), self._local_parameters(score, part.parameters)
             )
+            if not score.body.controls and custom is None:
+                self._static_operations[path] = operation
             if custom is not None:
                 renderer: animation.Animation | PythonAnimationScore = custom
             elif isinstance(operation, effects.Effect):
@@ -200,9 +211,9 @@ class PreparedAnimation:
             if isinstance(renderer, PythonAnimationScore):
                 state = renderer.initial_lyte_state(output)
             else:
-                state = renderer.initial_state(
-                    animation.Device(led_count=len(output.layout.lights))
-                )
+                device = animation.Device(led_count=len(output.layout.lights))
+                self._devices[path] = device
+                state = renderer.initial_state(device)
             state.fps = float(self.composition.rate(path, output.timebase))
             self.renderers[path] = renderer
             self.states[path] = state
@@ -237,11 +248,13 @@ class PreparedAnimation:
             raise RendererCapabilityError(f'{path}: score is not an animation')
         output = self.composition.output(path, output_name)
         stream = cast(LightType, output.stream)
-        rate = self.composition.rate(path, stream.timebase)
-        at = Fraction(tick, 1) / rate
-        operation = light_animation.operation_at(
-            score.body, at, self._local_parameters(score, part.parameters)
-        )
+        operation = self._static_operations.get(path)
+        if operation is None:
+            operation = light_animation.operation_at(
+                score.body,
+                Fraction(tick) / self.composition.rate(path, stream.timebase),
+                self._local_parameters(score, part.parameters),
+            )
         renderer = self.renderers.get(path)
         if isinstance(renderer, PythonAnimationScore):
             self._require_next_tick(path, tick)
@@ -259,12 +272,11 @@ class PreparedAnimation:
                 self.renderers[path] = renderer
                 self._descriptions[path] = description
             self._require_next_tick(path, tick)
-            frame = renderer.render(
-                animation.Device(led_count=len(stream.layout.lights)),
-                self.states[path],
-            )
+            frame = renderer.render(self._devices[path], self.states[path])
         else:
-            frames = self._source_frames(path, operation, tick, rate)
+            rate = self.composition.rate(path, stream.timebase)
+            at = Fraction(tick) / rate
+            frames = self._source_frames(path, operation, tick, rate, at)
             frame = compose_frame(operation, stream, frames, at)
         result = animation.validate_float_light_frame(
             len(stream.layout.lights), len(stream.components), frame
@@ -278,13 +290,12 @@ class PreparedAnimation:
         operation: object,
         tick: int,
         rate: Fraction,
+        at: Fraction,
     ) -> dict[OutputSelection, NDArray[np.float32]]:
         if isinstance(operation, light_animation.Cues):
             selections = [
                 (source, exact_tick(local * rate))
-                for source, local, _ in light_animation.cue_weights(
-                    operation, Fraction(tick, 1) / rate
-                )
+                for source, local, _ in light_animation.cue_weights(operation, at)
             ]
         else:
             selections = [
@@ -341,14 +352,10 @@ def compose_frame(
         for placement in operation.placements:
             frame[[indexes[n] for n in placement.lights]] = frames[placement.source]
     elif isinstance(operation, light_animation.Mix):
-        frame = sum(
-            (
-                frames[source.source] * np.float32(source.weight)
-                for source in operation.sources
-            ),
-            start=np.zeros((count, components), dtype=np.float32),
-        )
-        frame = np.clip(frame, 0, 1)
+        frame = np.zeros((count, components), dtype=np.float32)
+        for source in operation.sources:
+            frame += frames[source.source] * np.float32(source.weight)
+        np.clip(frame, 0, 1, out=frame)
     elif isinstance(operation, light_animation.Crossfade):
         progress = np.float32(operation.fade.progress(at))
         frame = (
@@ -356,13 +363,9 @@ def compose_frame(
             + frames[operation.incoming] * progress
         )
     elif isinstance(operation, light_animation.Cues):
-        frame = sum(
-            (
-                frames[source] * np.float32(weight)
-                for source, _, weight in light_animation.cue_weights(operation, at)
-            ),
-            start=np.zeros((count, components), dtype=np.float32),
-        )
+        frame = np.zeros((count, components), dtype=np.float32)
+        for selection, _, weight in light_animation.cue_weights(operation, at):
+            frame += frames[selection] * np.float32(weight)
     else:
         raise RendererCapabilityError(
             f'lyte cannot compose operation {type(operation).__name__}'

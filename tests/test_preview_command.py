@@ -1,17 +1,11 @@
 from __future__ import annotations
 
 import io
-import json
 from pathlib import Path
 from unittest.mock import patch
 
 from lyte.preview import command
-
-
-def preview_data(value: str) -> dict[str, object]:
-    start = value.index('const data = ') + len('const data = ')
-    end = value.index(';\nconst canvas', start)
-    return json.loads(value[start:end])
+from tests.test_preview import preview_data
 
 
 def test_parse_args_selects_a_library_score() -> None:

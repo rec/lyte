@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from base64 import b64encode
+from collections.abc import Iterator
 from dataclasses import dataclass, field, replace
 from fractions import Fraction
 from hashlib import sha256
@@ -39,9 +40,9 @@ from .authoring_template import AUTHOR_TEMPLATE
 from .cli_units import Seconds
 from .preview.document import (
     attach_preview_audio,
-    encoded_frames,
     preview_document,
     preview_frame_count,
+    preview_frames,
     safe_json,
 )
 from .spatial import SpatialView
@@ -133,7 +134,13 @@ class AuthoringSession:
         ]
 
     def preview(self, selector: str, parameters: dict[str, float]) -> dict[str, object]:
-        selected = self._animation(selector)
+        payload, frames = self._preview_frames(self._animation(selector), parameters)
+        return payload | {'frames': [b64encode(f).decode('ascii') for f in frames]}
+
+    def _preview_frames(
+        self, selected: AuthorAnimation, parameters: dict[str, float]
+    ) -> tuple[dict[str, object], Iterator[memoryview]]:
+        selector = selected.selector
         if selected.renderer == 'builtin':
             return _builtin_preview(
                 selector.removeprefix('builtin:'), parameters, self.config.duration
@@ -148,23 +155,17 @@ class AuthoringSession:
         )
         if self.config.audio is not None and prepared.requires_audio:
             attach_preview_audio(prepared, self.config.audio)
-        if prepared.output.components != ['red', 'green', 'blue']:
-            raise ValueError('authoring preview requires red, green, blue components')
-        return {
-            'coords': [p.position for p in prepared.output.layout.lights],
-            'fps': prepared.fps,
-            'audio': prepared.audio is not None,
-            'frames': encoded_frames(prepared, self.config.duration),
-        }
+        return preview_frames(prepared, self.config.duration)
 
     def preview_download(
         self, selector: str, parameters: dict[str, float], view: SpatialView
     ) -> dict[str, object]:
         selected = self._animation(selector)
+        payload, frames = self._preview_frames(selected, parameters)
         return {
             'filename': 'lyte-preview.html',
-            'document': preview_document(
-                self.preview(selector, parameters), selected.title, view
+            'document': ''.join(
+                preview_document(payload, frames, selected.title, view)
             ),
             'mime': 'text/html',
         }
@@ -798,7 +799,7 @@ def _builtin_animations() -> list[AuthorAnimation]:
 
 def _builtin_preview(
     name: str, parameters: dict[str, float], duration: float
-) -> dict[str, object]:
+) -> tuple[dict[str, object], Iterator[memoryview]]:
     renderer = reactive_effects.EFFECTS.get(name)
     if renderer is None:
         raise ValueError(f'unknown built-in animation {name!r}')
@@ -810,16 +811,17 @@ def _builtin_preview(
     state = source.initial_state(device)
     state.fps = 30
     frame_count = preview_frame_count(state.fps, duration, device.led_count * 3)
-    frames = []
-    for index in range(frame_count):
-        reactive_effects.update_features(state, _demo_features(index, frame_count))
-        frame = animation.byte_light_frame_from_float(source.render(device, state))
-        frames.append(b64encode(memoryview(frame).cast('B')).decode('ascii'))
+
+    def frames() -> Iterator[memoryview]:
+        for index in range(frame_count):
+            reactive_effects.update_features(state, _demo_features(index, frame_count))
+            frame = animation.byte_light_frame_from_float(source.render(device, state))
+            yield memoryview(frame).cast('B')
+
     return {
-        'coords': [[index, 0] for index in range(device.led_count)],
+        'coords': [[i, 0] for i in range(device.led_count)],
         'fps': state.fps,
-        'frames': frames,
-    }
+    }, frames()
 
 
 def _demo_features(index: int, frame_count: int) -> AudioFeatures:

@@ -14,7 +14,8 @@ from ufor.light_animation import AnimationScore
 
 from lyte import authoring, render, show
 from lyte.audio_input import AudioAnalysis
-from lyte.preview.document import encoded_frames
+from lyte.preview.document import preview_frames, render_animation_html
+from tests.test_preview import preview_data
 
 
 @pytest.mark.parametrize('selectors', [['aurora', 'spectrum'], ['spectrum', 'aurora']])
@@ -81,7 +82,11 @@ def test_audio_editor_html_and_movie_frames_match_through_eof(
     with pytest.raises(ValueError, match='requires --audio'):
         prepared.render()
     prepared.set_audio(audio_file)
-    html_frames = [base64.b64decode(f) for f in encoded_frames(prepared, 0.1)]
+    path = tmp_path / 'spectrum.html'
+    render_animation_html(prepared, path, duration=0.1)
+    data = preview_data(path.read_text())
+    assert data['audio'] is True
+    html_frames = [base64.b64decode(f) for f in data['frames']]
     # Duration is the audio extent, including a padded final frame, not --duration.
     assert len(html_frames) == 31
     with pytest.raises(ValueError, match='EOF'):
@@ -190,5 +195,6 @@ def test_later_cues_use_the_root_audio_clock(audio_file: Path, tmp_path: Path) -
             library, show.LightProgramSpec(selector=selector)
         )
         prepared.set_audio(audio_file)
-        frames.append(encoded_frames(prepared, 0.1))
+        _, pixels = preview_frames(prepared, 0.1)
+        frames.append(list(pixels))
     assert frames[0] == frames[1]
