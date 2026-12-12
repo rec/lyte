@@ -35,6 +35,9 @@ If the panel disconnects, wait for fresh status before repeating a command.
 If scheduled pixels stay dark, check the schedule level. It also affects
 pixel tests.
 
+See [pixel control requests and replies](service.md) for the level scales
+and the response to a test during blackout.
+
 ## Start as a service
 
 Stop the foreground run first. On a host with service support, install
