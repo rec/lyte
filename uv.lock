@@ -3,11 +3,8 @@ revision = 3
 requires-python = ">=3.13"
 
 [options]
-exclude-newer = "2026-11-25T18:38:05.509138Z"
+exclude-newer = "2026-12-05T17:32:31.948473Z"
 exclude-newer-span = "P1W"
-
-[options.exclude-newer-package]
-ty = "2026-12-03T00:00:00Z"
 
 [[package]]
 name = "annotated-types"
@@ -96,6 +93,7 @@ version = "0.2.0"
 source = { editable = "." }
 dependencies = [
     { name = "astral" },
+    { name = "middy" },
     { name = "mido" },
     { name = "numpy" },
     { name = "pydantic" },
@@ -120,6 +118,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "astral" },
+    { name = "middy", git = "ssh://git@github.com/rec/middy.git?branch=main" },
     { name = "mido" },
     { name = "numpy" },
     { name = "pydantic" },
@@ -139,6 +138,16 @@ dev = [
     { name = "pyupgrade" },
     { name = "ruff", specifier = ">=0.17.6" },
     { name = "ty", specifier = ">=1.0.0" },
+]
+
+[[package]]
+name = "middy"
+version = "0.3.1"
+source = { git = "ssh://git@github.com/rec/middy.git?branch=main#a184f4aef7daf22b7089f2af9ea84eb40462c7c2" }
+dependencies = [
+    { name = "pydantic" },
+    { name = "reccy" },
+    { name = "ufor" },
 ]
 
 [[package]]
@@ -598,8 +607,8 @@ wheels = [
 
 [[package]]
 name = "ufor"
-version = "0.2.0"
-source = { git = "https://github.com/rec/ufor.git?branch=main#3ce4bfd76986024ff99f8913c81c5a9e3d0f9af2" }
+version = "0.3.0"
+source = { git = "https://github.com/rec/ufor?branch=main#1f08d075c136fe6dacfa96c476c19c9273a8f6a4" }
 dependencies = [
     { name = "pydantic" },
     { name = "reccy" },

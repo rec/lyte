@@ -11,6 +11,7 @@ requires-python = ">=3.13"
 classifiers = ["Programming Language :: Python :: 3", "Programming Language :: Python :: 3.13", "Programming Language :: Python :: 3.14","Programming Language :: Python :: 3.15"]
 dependencies = [
     "astral",
+    "middy",
     "mido",
     "numpy",
     "pydantic",
@@ -52,6 +53,7 @@ extra-paths = ["type_stubs"]
 exclude-newer = "1 week"
 
 [tool.uv.sources]
+middy = { git = "ssh://git@github.com/rec/middy.git", branch = "main" }
 tinkly = { git = "ssh://git@github.com/rec/tinkly.git", branch = "main" }
 reccy = { git = "https://github.com/rec/reccy.git", branch = "main" }
 ufor = { git = "https://github.com/rec/ufor.git", branch = "main" }
