@@ -16,11 +16,11 @@ dependencies = [
     "numpy",
     "pydantic",
     "python-rtmidi",
-    "reccy",
+    "reccy>=0.2.2",
     "tinkly",
     "tomlkit",
     "tyro",
-    "ufor",
+    "ufor>=0.3.1",
 ]
 
 [project.scripts]
