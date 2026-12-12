@@ -1,3 +1,4 @@
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from pydantic import Field
@@ -28,4 +29,6 @@ class ExampleInstallation(InstallationFile, frozen=True):
 
 
 def test_sample_config(sample_config_regression: 'SampleConfigRegression') -> None:
-    sample_config_regression(ExampleInstallation)
+    sample_config_regression(
+        ExampleInstallation, path=Path(__file__).with_name('sample-config.toml')
+    )

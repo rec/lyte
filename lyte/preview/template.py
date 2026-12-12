@@ -1,3 +1,5 @@
+"""Use `lyte preview` to export a standalone HTML player for a score."""
+
 from ..spatial_template import PROJECTION_SCRIPT
 
 HTML_TEMPLATE = """<!doctype html>
