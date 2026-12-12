@@ -26,6 +26,7 @@ from reccy.protocol import ipc, rpc
 from reccy.reccy import Reccy, ReccyStatus
 from reccy.runtime import logging
 from reccy.services import controller
+from reccy.services.lyte import LYTE_SERVICE
 from tinkly import discovery
 from tinkly.client import TwinklyClient
 from ufor.library import Library
@@ -35,7 +36,6 @@ from . import (
     installation_config,
     installation_playback,
     runtime_control,
-    service,
 )
 from .cli_units import Seconds
 from .control_recording import ControlRecorder
@@ -333,7 +333,7 @@ class WledOutput:
 
 class InstallationService(Reccy):
     name = 'lyte'
-    service_spec = service.LYTE_SERVICE
+    service_spec = LYTE_SERVICE
     status_model = InstallationStatus
     rpc_enabled = True
 
@@ -816,7 +816,7 @@ def run_installation_command(
     elif isinstance(config, Restart):
         runtime.restart_service()
     result = runtime.service_status()
-    controller.print_service_status(service.LYTE_SERVICE.name, result)
+    controller.print_service_status(LYTE_SERVICE.name, result)
     return 1 if isinstance(config, Status) and result.running is False else 0
 
 
