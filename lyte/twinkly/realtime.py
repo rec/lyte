@@ -8,9 +8,10 @@ import time
 import numpy as np
 from numpy.typing import NDArray
 from pydantic import BaseModel
+from reccy.checks import Outcome, Result
 from reccy.runtime import logging
 from tinkly.client import TwinklyClient
-from tinkly.discovery import discover
+from tinkly.discovery import DiscoveredDevice, discover
 from tinkly.errors import DiscoveryError, ProtocolError
 from tinkly.frame import send_frame
 
@@ -270,6 +271,24 @@ def turn_off_streaming_device(
     return True
 
 
+def discovery_attempt(timeout: float) -> tuple[Result, list[DiscoveredDevice]]:
+    """Distinguish a completed scan with no replies from a socket failure."""
+    key = 'twinkly.responded'
+    try:
+        devices = list(discover(timeout=timeout))
+    except OSError as error:
+        return Result(
+            key=key,
+            outcome=Outcome.unknown,
+            detail=f'Twinkly discovery failed: {error}',
+        ), []
+    return Result(
+        key=key,
+        outcome=Outcome.passed if devices else Outcome.failed,
+        detail=f'{len(devices)} Twinkly discovery replies',
+    ), devices
+
+
 def discover_host(
     timeout: float | None, stop_event: threading.Event | None = None
 ) -> str | None:
@@ -291,12 +310,11 @@ def discover_host(
         if stop_event is not None:
             attempt_timeout = min(attempt_timeout, 0.25)
         attempts += 1
-        try:
-            devices = list(discover(timeout=attempt_timeout))
-        except OSError as error:
-            LOGGER.error(f'[warn] Twinkly discovery failed: {error}')
-            devices = []
-        if devices:
+        result, devices = discovery_attempt(attempt_timeout)
+        if result.outcome == Outcome.unknown:
+            LOGGER.error(f'[warn] {result.detail}')
+            continue
+        if result.outcome == Outcome.passed:
             if len(devices) > 1:
                 LOGGER.debug('[warn] Multiple devices found; using the first one.')
             device = devices[0]

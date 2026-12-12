@@ -64,6 +64,17 @@ class FpsTestTests(unittest.TestCase):
 
         self.assertEqual(host, '192.168.1.23')
 
+    def test_no_reply_is_distinct_from_a_failed_scan(self) -> None:
+        from reccy.checks import Outcome
+
+        with patch(
+            'lyte.twinkly.realtime.discover', side_effect=[iter(()), OSError('offline')]
+        ):
+            empty, _ = output_diagnostics.realtime.discovery_attempt(1)
+            unavailable, _ = output_diagnostics.realtime.discovery_attempt(1)
+        self.assertEqual(empty.outcome, Outcome.failed)
+        self.assertEqual(unavailable.outcome, Outcome.unknown)
+
     def test_discover_host_stops_at_timeout(self) -> None:
         with (
             patch('lyte.twinkly.realtime.discover', return_value=iter(())),

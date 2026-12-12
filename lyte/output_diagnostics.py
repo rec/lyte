@@ -8,6 +8,7 @@ from typing import Literal
 
 import numpy as np
 from numpy.typing import NDArray
+from reccy.checks import Outcome, Result
 from reccy.runtime import logging
 from tinkly.client import TwinklyClient
 
@@ -54,6 +55,10 @@ class VerifyDemo:
 class VerifyResult:
     name: str
     worked: bool | None
+
+    def observation(self) -> Result:
+        outcomes = {True: Outcome.passed, False: Outcome.failed, None: Outcome.unknown}
+        return Result(key=self.name, outcome=outcomes[self.worked], detail=self.name)
 
 
 @dataclass(frozen=True)
@@ -462,9 +467,10 @@ def verify_answer(key: str | None) -> bool | None:
 
 
 def report_verify_results(results: tuple[VerifyResult, ...]) -> None:
-    worked = [i.name for i in results if i.worked is True]
-    failed = [i.name for i in results if i.worked is False]
-    shown = [i.name for i in results if i.worked is None]
+    votes = [i.observation() for i in results]
+    worked = [v.key for v in votes if v.outcome == Outcome.passed]
+    failed = [v.key for v in votes if v.outcome == Outcome.failed]
+    shown = [v.key for v in votes if v.outcome == Outcome.unknown]
     if worked:
         LOGGER.info('[verify] Worked: ' + ', '.join(worked))
     if failed:
