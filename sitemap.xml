@@ -4,10 +4,22 @@
         <loc>https://rec.github.io/lyte/</loc>
       </url>
       <url>
+        <loc>https://rec.github.io/lyte/editing/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/lyte/export/</loc>
+      </url>
+      <url>
         <loc>https://rec.github.io/lyte/guide/</loc>
       </url>
       <url>
-        <loc>https://rec.github.io/lyte/handover/</loc>
+        <loc>https://rec.github.io/lyte/live/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/lyte/presets/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/lyte/python/</loc>
       </url>
       <url>
         <loc>https://rec.github.io/lyte/reference/lyte/</loc>
@@ -208,6 +220,9 @@
         <loc>https://rec.github.io/lyte/reference/lyte/authoring_composition/</loc>
       </url>
       <url>
+        <loc>https://rec.github.io/lyte/reference/lyte/authoring_history/</loc>
+      </url>
+      <url>
         <loc>https://rec.github.io/lyte/reference/lyte/authoring_http/</loc>
       </url>
       <url>
@@ -244,10 +259,7 @@
         <loc>https://rec.github.io/lyte/reference/lyte/dmx/</loc>
       </url>
       <url>
-        <loc>https://rec.github.io/lyte/reference/lyte/errors/</loc>
-      </url>
-      <url>
-        <loc>https://rec.github.io/lyte/reference/lyte/fps_test/</loc>
+        <loc>https://rec.github.io/lyte/reference/lyte/exports/</loc>
       </url>
       <url>
         <loc>https://rec.github.io/lyte/reference/lyte/http_body/</loc>
@@ -269,6 +281,9 @@
       </url>
       <url>
         <loc>https://rec.github.io/lyte/reference/lyte/midi/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/lyte/reference/lyte/output_diagnostics/</loc>
       </url>
       <url>
         <loc>https://rec.github.io/lyte/reference/lyte/panel/</loc>
@@ -340,22 +355,16 @@
         <loc>https://rec.github.io/lyte/reference/lyte/spatial_template/</loc>
       </url>
       <url>
+        <loc>https://rec.github.io/lyte/reference/lyte/terminal/</loc>
+      </url>
+      <url>
         <loc>https://rec.github.io/lyte/reference/lyte/twinkly/</loc>
-      </url>
-      <url>
-        <loc>https://rec.github.io/lyte/reference/lyte/twinkly/authentication/</loc>
-      </url>
-      <url>
-        <loc>https://rec.github.io/lyte/reference/lyte/twinkly/client/</loc>
       </url>
       <url>
         <loc>https://rec.github.io/lyte/reference/lyte/twinkly/command/</loc>
       </url>
       <url>
         <loc>https://rec.github.io/lyte/reference/lyte/twinkly/diagnostic/</loc>
-      </url>
-      <url>
-        <loc>https://rec.github.io/lyte/reference/lyte/twinkly/discovery/</loc>
       </url>
       <url>
         <loc>https://rec.github.io/lyte/reference/lyte/twinkly/frame/</loc>
@@ -398,5 +407,14 @@
       </url>
       <url>
         <loc>https://rec.github.io/lyte/reference/lyte/wled_output/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/lyte/rehearsal/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/lyte/start/</loc>
+      </url>
+      <url>
+        <loc>https://rec.github.io/lyte/twinkly/</loc>
       </url>
 </urlset>
