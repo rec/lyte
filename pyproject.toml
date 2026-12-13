@@ -11,16 +11,16 @@ requires-python = ">=3.13"
 classifiers = ["Programming Language :: Python :: 3", "Programming Language :: Python :: 3.13", "Programming Language :: Python :: 3.14","Programming Language :: Python :: 3.15"]
 dependencies = [
     "astral",
-    "middy>=0.3.1",
+    "middy>=0.4.0",
     "mido",
     "numpy",
     "pydantic",
     "python-rtmidi",
-    "reccy>=0.2.2",
-    "tinkly",
+    "reccy>=0.3.0",
+    "tinkly>=0.4.0",
     "tomlkit",
     "tyro",
-    "ufor>=0.3.1",
+    "ufor>=0.4.0",
 ]
 
 [project.scripts]
@@ -62,7 +62,7 @@ extra-paths = ["type_stubs"]
 exclude-newer = "1 week"
 
 [tool.uv.sources]
-middy = { git = "ssh://git@github.com/rec/middy.git", branch = "main" }
-tinkly = { git = "ssh://git@github.com/rec/tinkly.git", branch = "main" }
-reccy = { git = "https://github.com/rec/reccy.git", branch = "main" }
-ufor = { git = "https://github.com/rec/ufor.git", branch = "main" }
+middy = { git = "ssh://git@github.com/rec/middy.git",  tag = "v0.4.0"}
+tinkly = { git = "ssh://git@github.com/rec/tinkly.git",  tag = "v0.4.0"}
+reccy = { git = "https://github.com/rec/reccy.git",  tag = "v0.3.0"}
+ufor = { git = "https://github.com/rec/ufor.git",  tag = "v0.4.0"}
