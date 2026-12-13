@@ -83,4 +83,4 @@ def run_animate(args: AnimateConfig) -> int:
 
 
 def parse_args(args: Sequence[str] | None = None) -> AnimateConfig:
-    return tyro.cli(AnimateConfig, args=args)
+    return tyro.cli(AnimateConfig, prog='lyte animate', args=args)

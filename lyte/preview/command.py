@@ -56,7 +56,7 @@ def run_preview(args: PreviewConfig) -> int:
 
 
 def parse_args(args: Sequence[str] | None = None) -> PreviewConfig:
-    return tyro.cli(PreviewConfig, args=args)
+    return tyro.cli(PreviewConfig, prog='lyte preview', args=args)
 
 
 def print_preview_scores(
